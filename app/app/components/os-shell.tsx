@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMemo, useRef, useState, type ReactNode } from "react";
+import { getOsNavigation, osDock } from "../lib/os-navigation";
 import { useWalletPortfolio } from "../lib/use-wallet-portfolio";
 import { shortenWalletAddress } from "../lib/wallet-format";
 import { BootSequence } from "./boot-sequence";
@@ -14,21 +15,9 @@ import { PpvCommerceInboxIndicator } from "./ppv-commerce-inbox-indicator";
 import { useGwapOs } from "./os-provider";
 import { SignOutButton } from "./sign-out-button";
 
-const dock = [
-  { href: "/app", label: "Home", icon: "⌂" },
-  { href: "/app/identity", label: "Identity", icon: "◎" },
-  { href: "/app/vault", label: "Vault", icon: "◇" },
-  { href: "/app/activity", label: "Activity", icon: "↗" },
-  { href: "/app/apps", label: "Apps", icon: "✦" },
-] as const;
-
-function breadcrumb(pathname: string) {
-  if (pathname === "/app") return "~/home";
-  return `~${pathname.replace(/^\/app/, "")}`;
-}
-
 export function OsShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const navigation = getOsNavigation(pathname);
   const {
     account,
     gnsIdentity,
@@ -98,7 +87,7 @@ export function OsShell({ children }: { children: ReactNode }) {
           />
           <span>
             <strong>GWAP OS</strong>
-            <small>{breadcrumb(pathname)}</small>
+            <small>{navigation.title}</small>
           </span>
           {runtimeMode === "devnet" ? (
             <em className="os-devnet-badge">DEVNET</em>
@@ -202,7 +191,24 @@ export function OsShell({ children }: { children: ReactNode }) {
         </section>
       ) : null}
 
-      <section className="os-v2-workspace">{children}</section>
+      {navigation.backHref ? (
+        <nav className="os-route-hierarchy" aria-label="Current location">
+          <Link className="os-route-back" href={navigation.backHref}>
+            <span aria-hidden="true">‹</span> {navigation.backLabel}
+          </Link>
+          <span className="os-route-separator" aria-hidden="true">/</span>
+          <span className="os-route-title" aria-current="location">{navigation.title}</span>
+        </nav>
+      ) : null}
+
+      <section className="os-v2-workspace" id="gwapos-screen">
+        <div
+          key={pathname}
+          className={state.settings.reduceMotion ? "os-route-content is-motion-reduced" : "os-route-content"}
+        >
+          {children}
+        </div>
+      </section>
 
       <div className="gwapos-action-fab">
         <GwapMetalButton
@@ -215,9 +221,9 @@ export function OsShell({ children }: { children: ReactNode }) {
         </GwapMetalButton>
       </div>
 
-      <nav className="os-dock" aria-label="GwapOS navigation">
-        {dock.map((item) => {
-          const active = item.href === "/app" ? pathname === item.href : pathname.startsWith(item.href);
+      <nav className="os-dock" aria-label="GWAP OS main navigation">
+        {osDock.map((item) => {
+          const active = navigation.section === item.id;
           return (
             <Link
               key={item.href}
