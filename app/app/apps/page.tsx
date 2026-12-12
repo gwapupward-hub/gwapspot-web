@@ -57,6 +57,14 @@ export default function AppsPage() {
       detail: `${state.ideaProjects.length} projects`,
     },
     {
+      href: "/app/activity",
+      name: "Activity",
+      note: "Review wallet activity, identity changes and progress across GWAP OS",
+      icon: "↗",
+      state: "History",
+      detail: "Your activity",
+    },
+    {
       href: "/app/marketplace",
       name: "Marketplace",
       note: "Identity-aware work, services and ecosystem commerce",
