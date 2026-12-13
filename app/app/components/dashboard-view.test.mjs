@@ -5,10 +5,10 @@ import test from "node:test";
 const source = readFileSync(new URL("./dashboard-view.tsx", import.meta.url), "utf8");
 
 test("GWAP OS home leads with trust instead of wallet balance", () => {
-  assert.match(source, /GWAP TRUST HOME/);
+  assert.match(source, /GWAP identity/);
   assert.match(source, /Your Trust Foundation/);
-  assert.match(source, /Next Best Action/);
-  assert.match(source, /Your verified activity/);
+  assert.match(source, /nextAction.href/);
+  assert.match(source, /Recent activity/);
   assert.match(source, /Supporting Infrastructure/);
 
   assert.doesNotMatch(source, /AVAILABLE SOL/);
