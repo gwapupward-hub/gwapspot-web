@@ -1,6 +1,15 @@
 /* Operation CLARITY shell refinements. Reuses existing GWAP OS tokens;
    no new palette. Loaded after the wallet, mobile and navigation styles. */
 
+/* Two-zone menubar: location (brand + screen title) and actions. The former
+   centre status strip was relocated to Wallet and Account. */
+.gwapos-wallet-mode .os-menubar {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.gwapos-wallet-mode .os-menubar-actions {
+  justify-self: end;
+}
+
 /* Account entry: one consistent identity/profile entry point. */
 .gwapos-wallet-mode .os-menubar-actions > a.os-account-entry {
   gap: 8px;
@@ -76,4 +85,15 @@
   .gwapos-wallet-mode .os-menubar-actions > a.os-account-entry {
     max-width: 46vw;
   }
+}
+
+/* Account sign-out: full-size touch target outside the compact menubar. */
+.gwapos-wallet-mode .os-sign-out:not(.is-compact) {
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 13px;
+}
+.gwapos-wallet-mode .os-sign-out:focus-visible {
+  outline: 2px solid #13dd13;
+  outline-offset: 2px;
 }

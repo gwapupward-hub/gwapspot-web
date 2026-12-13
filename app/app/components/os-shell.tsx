@@ -3,8 +3,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { getOsNavigation, osAccountEntry, osDock } from "../lib/os-navigation";
+import { confirmLeaveDuringSensitiveOperation } from "../lib/sensitive-operation";
 import { shortenWalletAddress } from "../lib/wallet-format";
 import { BootSequence } from "./boot-sequence";
 import { CommandPalette } from "./command-palette";
@@ -34,8 +35,20 @@ export function OsShell({ children }: { children: ReactNode }) {
     [account.verifiedWallet, gnsIdentity.fullName],
   );
 
+  // Shell chrome asks before leaving a screen with an in-flight wallet
+  // signature or confirmation. In-screen controls are unaffected.
+  function guardChromeNavigation(event: MouseEvent<HTMLElement>) {
+    const target = event.target as Element | null;
+    const link = target?.closest?.("a[href]");
+    if (!link || !link.closest(".os-menubar, .os-dock, .os-route-hierarchy, .gwap-action-sheet")) return;
+    if (!confirmLeaveDuringSensitiveOperation()) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }
+
   return (
-    <main className="gwap-os os-v2 gwapos-wallet-mode">
+    <main className="gwap-os os-v2 gwapos-wallet-mode" onClickCapture={guardChromeNavigation}>
       <div className="os-v2-grid" aria-hidden="true" />
       <div className="os-v2-glow" aria-hidden="true" />
       <BootSequence

@@ -17,6 +17,7 @@ import {
 } from "../../../lib/ppv/environment";
 import { useGwapOs } from "../../components/os-provider";
 import styles from "./agreement-workspace.module.css";
+import { useSensitiveOperation } from "../../lib/sensitive-operation";
 
 type Capability = {
   state: "disabled" | "unavailable" | "read_only" | "ready";
@@ -347,6 +348,7 @@ export function PpvAgreementWorkspace({
   const [agreementIdHex, setAgreementIdHex] = useState("");
   const [signature, setSignature] = useState("");
   const [state, setState] = useState<UiState>("idle");
+  useSensitiveOperation(state === "signing" || state === "confirming");
   const [message, setMessage] = useState(
     "Create an agreement in plain language. GWAP generates the canonical documents and hashes behind the scenes.",
   );
