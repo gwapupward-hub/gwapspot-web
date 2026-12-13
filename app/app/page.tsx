@@ -18,6 +18,7 @@ export default async function GwapOsPage() {
 
   return (
     <DashboardView
+      today={new Date().toISOString().slice(0, 10)}
       initialIntent={initialIntent}
       initialSignal={initialSignal}
     />

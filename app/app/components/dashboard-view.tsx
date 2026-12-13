@@ -14,14 +14,13 @@ import {
   type ActivationSignal,
 } from "../../lib/activation-analytics";
 import {
-  GWAP_ENTRY_INTENTS,
   GWAP_ENTRY_INTENT_COOKIE_KEY,
   GWAP_ENTRY_INTENT_STORAGE_KEY,
   type GwapEntryIntent,
 } from "../../lib/entry-intent";
 import { getNextBestAction } from "../../lib/next-best-action";
 import { getProfileCompletion } from "../lib/os-state";
-import { GwapGradientLink } from "./gwap-gradient-button";
+import styles from "./hybrid-home.module.css";
 import { useGwapOs } from "./os-provider";
 import { TrustHomeActiveWork } from "./trust-home-active-work";
 import { TrustHomeOpportunityReadiness } from "./trust-home-opportunity-readiness";
@@ -64,9 +63,11 @@ function seedSuggestedActivation(intent: GwapEntryIntent) {
 }
 
 export function DashboardView({
+  today,
   initialIntent,
   initialSignal,
 }: {
+  today: string;
   initialIntent: GwapEntryIntent | null;
   initialSignal: ActivationSignal | null;
 }) {
@@ -79,7 +80,7 @@ export function DashboardView({
     gnsIdentity.name ||
     account.displayName ||
     "GWAP member";
-  const intentConfig = entryIntent ? GWAP_ENTRY_INTENTS[entryIntent] : null;
+
 
   const nextAction = useMemo(
     () =>
@@ -99,15 +100,6 @@ export function DashboardView({
     ],
   );
   const advanceIntent = nextAction.nextIntent;
-
-  const nextActionHeading =
-    nextAction.mode === "advance"
-      ? "Advance from your last milestone"
-      : nextAction.mode === "resume"
-        ? "Resume what is already in motion"
-        : intentConfig
-          ? "Move your goal forward"
-          : "Strengthen what matters next";
 
   const trustFoundation = useMemo<TrustFoundationItem[]>(
     () => [
@@ -156,54 +148,34 @@ export function DashboardView({
     [gnsIdentity, profileCompletion],
   );
 
-  const trustStatus =
-    gnsIdentity.status === "found" && gnsIdentity.scoreStatus === "scored"
-      ? "Trust foundation active"
-      : gnsIdentity.status === "found"
-        ? "Identity active · reputation developing"
-        : "Trust foundation needs setup";
-
-  const goalStatus =
-    initialSignal?.kind === "completed"
-      ? "Milestone complete · next step ready"
-      : initialSignal?.kind === "resumed"
-        ? "Existing progress detected"
-        : intentConfig?.label ?? `${profileCompletion}% profile complete`;
-
   return (
     <div className="gwapos-home">
-      <section className="gwapos-hero-card" aria-labelledby="gwapos-home-title">
-        <div className="gwapos-identity-line">
+      <Link href="/app/identity" className={styles.pass}>
+        <small>GWAP identity</small>
+        <strong>{identity}</strong>
+        <span>View profile →</span>
+      </Link>
+      <section aria-labelledby="today-heading" className={styles.today}>
+        <time dateTime={today}>{new Intl.DateTimeFormat("en-US", {
+          weekday: "long", month: "long", day: "numeric", timeZone: "UTC",
+        }).format(new Date(today))}</time>
+        <h1 id="today-heading">Today</h1>
+        <article className={styles.feature}>
           <div>
-            <p className="gwapos-kicker">GWAP TRUST HOME</p>
-            <h1 id="gwapos-home-title">{identity}</h1>
-            <p>
-              Build credibility, prove progress, and keep the identity, reputation,
-              and verified history people use to decide whether they can trust you.
-            </p>
+            <h2>{nextAction.title}</h2>
+            <p>{nextAction.detail}</p>
+            <Link href={nextAction.href} onClick={advanceIntent ? () => seedSuggestedActivation(advanceIntent) : undefined}>
+              {nextAction.label}
+            </Link>
           </div>
-          <span className="gwapos-status-orb" aria-hidden="true" />
-        </div>
-
-        <div className="gwapos-balance-line">
-          <div>
-            <small>TRUST STATUS</small>
-            <p>{trustStatus}</p>
-          </div>
-          <small>{goalStatus}</small>
-        </div>
-
-        <div className="gwapos-wallet-actions" aria-label="Trust actions">
-          <Link className="gwapos-glass-action" href="/app/trust">
-            Trust Graph
-          </Link>
-          <Link className="gwapos-glass-action" href="/app/identity">
-            Identity
-          </Link>
-          <Link className="gwapos-glass-action" href="/app/score">
-            Reputation
-          </Link>
-        </div>
+        </article>
+      </section>
+      <section aria-labelledby="recent-heading" className={styles.recent}>
+        <h2 id="recent-heading">Recent activity</h2>
+        <PpvVerifiedActivity compact wallet={account.verifiedWallet}
+          domain={gnsIdentity.status === "found" ? gnsIdentity.name || undefined : undefined}
+          receiptHref={(id) => `/app/vault/receipts/${id}`} />
+        <Link href="/app/ppv/activity">View all verified activity →</Link>
       </section>
 
       <div className="gwapos-home-grid">
@@ -231,50 +203,8 @@ export function DashboardView({
             </div>
           </section>
 
-          <section className="gwapos-section" aria-labelledby="verified-activity-title">
-            <div className="gwapos-section-head">
-              <div>
-                <p className="gwapos-kicker">Proof, Not Claims</p>
-                <h2 id="verified-activity-title">Your verified activity</h2>
-              </div>
-              <Link href="/app/ppv/activity">Open activity →</Link>
-            </div>
-            <PpvVerifiedActivity
-              wallet={account.verifiedWallet}
-              domain={gnsIdentity.status === "found" ? gnsIdentity.name || undefined : undefined}
-              title="Recent verified activity"
-              receiptHref={(id) => `/app/vault/receipts/${id}`}
-            />
-          </section>
         </div>
-
         <div>
-          <section className="gwapos-section" aria-labelledby="next-action-title">
-            <div className="gwapos-section-head">
-              <div>
-                <p className="gwapos-kicker">Next Best Action</p>
-                <h2 id="next-action-title">{nextActionHeading}</h2>
-              </div>
-            </div>
-
-            <article className="gwapos-next-action">
-              <div>
-                <h3>{nextAction.title}</h3>
-                <p>{nextAction.detail}</p>
-              </div>
-              <GwapGradientLink
-                href={nextAction.href}
-                onClick={
-                  advanceIntent
-                    ? () => seedSuggestedActivation(advanceIntent)
-                    : undefined
-                }
-              >
-                {nextAction.label} →
-              </GwapGradientLink>
-            </article>
-          </section>
-
           <section className="gwapos-section" aria-labelledby="active-work-title">
             <div className="gwapos-section-head">
               <div>
