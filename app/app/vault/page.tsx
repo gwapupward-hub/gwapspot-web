@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import styles from "./vault-mode.module.css";
 
@@ -38,7 +39,10 @@ export default function VaultPage() {
   return (
     <div className={styles.page}>
       <section className={styles.hero}>
-        <p className={styles.kicker}>PRIVATE PROOF VAULT</p>
+        <div className={styles.brand}>
+          <Image src="/logos/private-proof-vault.webp" alt="" width={44} height={44} className={styles.brandMark} />
+          <p className={styles.kicker}>PRIVATE PROOF VAULT</p>
+        </div>
         <h1>Protect the work. Bind the terms.</h1>
         <p>
           PPV is the GwapOS evidence and agreement layer. The current foundation is

@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { getOsNavigation, osAccountEntry, osDock } from "../lib/os-navigation";
 import { confirmLeaveDuringSensitiveOperation } from "../lib/sensitive-operation";
 import { shortenWalletAddress } from "../lib/wallet-format";
@@ -11,8 +11,38 @@ import { BootSequence } from "./boot-sequence";
 import { CommandPalette } from "./command-palette";
 import { GwapActionSheet } from "./gwap-action-sheet";
 import { GwapMetalButton } from "./gwap-metal-button";
+import { OsDockIcon } from "./os-dock-icon";
 import { PpvCommerceInboxIndicator } from "./ppv-commerce-inbox-indicator";
 import { useGwapOs } from "./os-provider";
+
+// Back/forward detection must run before the App Router re-renders. Next.js
+// reacts to history traversal synchronously (via the Navigation API where the
+// browser has it, otherwise popstate), from listeners registered during
+// hydration. Listeners added when this module loads run first, so the shell
+// knows a traversal is in progress when the new screen commits.
+const scrollPositions = new Map<string, number>();
+let shellPath = "";
+let historyTraversalAt = 0;
+
+function markHistoryTraversal() {
+  historyTraversalAt = performance.now();
+  const el = document.getElementById("gwapos-screen");
+  if (el && shellPath) scrollPositions.set(shellPath, el.scrollTop);
+}
+
+type NavigationLike = EventTarget & { addEventListener(type: "navigate", listener: (event: Event & { navigationType?: string }) => void): void };
+
+if (typeof window !== "undefined") {
+  const navigationApi = (window as Window & { navigation?: NavigationLike }).navigation;
+  if (navigationApi) {
+    navigationApi.addEventListener("navigate", (event) => {
+      if (event.navigationType === "traverse") markHistoryTraversal();
+    });
+  }
+  window.addEventListener("popstate", () => {
+    if (performance.now() - historyTraversalAt > 1000) markHistoryTraversal();
+  });
+}
 
 export function OsShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -35,11 +65,71 @@ export function OsShell({ children }: { children: ReactNode }) {
     [account.verifiedWallet, gnsIdentity.fullName],
   );
 
+  const scrollRef = useRef<HTMLElement>(null);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+
+  function rememberScroll() {
+    const el = scrollRef.current;
+    if (el && shellPath) scrollPositions.set(shellPath, el.scrollTop);
+  }
+
+  // Back/forward restores the previous screen's scroll position; any other
+  // navigation starts the new screen at the top.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    shellPath = pathname;
+    if (!el) return;
+    const traversal = historyTraversalAt > 0 && performance.now() - historyTraversalAt < 1000;
+    historyTraversalAt = 0;
+    const saved = traversal ? scrollPositions.get(pathname) : undefined;
+    el.scrollTop = saved ?? 0;
+    if (!saved) return;
+    // Screens can stream or fetch their content after mounting. Keep
+    // re-applying the saved position while the content grows, until it
+    // fits, the person scrolls, or 1.5s pass.
+    const target = saved;
+    const content = el.firstElementChild;
+    let done = false;
+    const stop = () => {
+      done = true;
+      observer?.disconnect();
+      window.clearTimeout(timeout);
+      el.removeEventListener("wheel", stop);
+      el.removeEventListener("touchstart", stop);
+    };
+    const apply = () => {
+      if (done) return;
+      el.scrollTop = target;
+      if (Math.abs(el.scrollTop - target) < 2) stop();
+    };
+    const observer = content && "ResizeObserver" in window ? new ResizeObserver(apply) : null;
+    if (content) observer?.observe(content);
+    const timeout = window.setTimeout(stop, 1500);
+    el.addEventListener("wheel", stop, { passive: true });
+    el.addEventListener("touchstart", stop, { passive: true });
+    apply();
+    return stop;
+  }, [pathname]);
+
+  // A virtual keyboard takes most of a phone screen: hide the dock and the
+  // action button while it is open so the focused field stays usable.
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    function onResize() {
+      if (!viewport) return;
+      setKeyboardOpen(window.innerHeight - viewport.height > 150);
+    }
+    viewport.addEventListener("resize", onResize);
+    return () => viewport.removeEventListener("resize", onResize);
+  }, []);
+
   // Shell chrome asks before leaving a screen with an in-flight wallet
   // signature or confirmation. In-screen controls are unaffected.
   function guardChromeNavigation(event: MouseEvent<HTMLElement>) {
     const target = event.target as Element | null;
     const link = target?.closest?.("a[href]");
+    if (link) rememberScroll();
     if (!link || !link.closest(".os-menubar, .os-dock, .os-route-hierarchy, .gwap-action-sheet")) return;
     if (!confirmLeaveDuringSensitiveOperation()) {
       event.preventDefault();
@@ -48,7 +138,10 @@ export function OsShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <main className="gwap-os os-v2 gwapos-wallet-mode" onClickCapture={guardChromeNavigation}>
+    <main
+      className={`gwap-os os-v2 gwapos-wallet-mode os-app-frame${keyboardOpen ? " is-keyboard-open" : ""}`}
+      onClickCapture={guardChromeNavigation}
+    >
       <div className="os-v2-grid" aria-hidden="true" />
       <div className="os-v2-glow" aria-hidden="true" />
       <BootSequence
@@ -150,24 +243,26 @@ export function OsShell({ children }: { children: ReactNode }) {
         </nav>
       ) : null}
 
-      <section className="os-v2-workspace" id="gwapos-screen">
-        <div
-          key={pathname}
-          className={state.settings.reduceMotion ? "os-route-content is-motion-reduced" : "os-route-content"}
-        >
-          {children}
-        </div>
-      </section>
+      <div className="os-frame-body">
+        <section className="os-v2-workspace" id="gwapos-screen" ref={scrollRef} tabIndex={-1} aria-label="Screen content">
+          <div
+            key={pathname}
+            className={state.settings.reduceMotion ? "os-route-content is-motion-reduced" : "os-route-content"}
+          >
+            {children}
+          </div>
+        </section>
 
-      <div className="gwapos-action-fab">
-        <GwapMetalButton
-          compact
-          aria-label="Open GwapOS actions"
-          aria-expanded={actionOpen}
-          onClick={() => setActionOpen(true)}
-        >
-          +
-        </GwapMetalButton>
+        <div className="gwapos-action-fab">
+          <GwapMetalButton
+            compact
+            aria-label="Open GwapOS actions"
+            aria-expanded={actionOpen}
+            onClick={() => setActionOpen(true)}
+          >
+            +
+          </GwapMetalButton>
+        </div>
       </div>
 
       <nav className="os-dock" aria-label="GWAP OS main navigation">
@@ -180,7 +275,7 @@ export function OsShell({ children }: { children: ReactNode }) {
               className={active ? "is-active" : undefined}
               aria-current={active ? "page" : undefined}
             >
-              <span aria-hidden="true">{item.icon}</span>
+              <OsDockIcon id={item.id} />
               <small>{item.label}</small>
             </Link>
           );

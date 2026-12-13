@@ -1,19 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { shortenWalletAddress } from "../lib/wallet-format";
-import {
-  HubHeader,
-  HubNote,
-  HubPage,
-  HubPrimary,
-  HubPrimaryLink,
-  HubSecondaryLink,
-  HubSection,
-  hubStyles,
-} from "./os-hub";
 import { useGwapOs } from "./os-provider";
 import { WalletPortfolioCard } from "./wallet-portfolio-card";
+import styles from "./wallet-hub.module.css";
 
 /**
  * Wallet destination (Operation CLARITY). Composes existing wallet
@@ -39,62 +31,72 @@ export function WalletHubView() {
   }
 
   return (
-    <HubPage>
-      <HubHeader
-        kicker={devnet ? "Wallet · Devnet" : "Wallet"}
-        title="Wallet"
-        lead={
-          <>
-            {account.walletProviderLabel} · <span title={account.verifiedWallet}>{shortenWalletAddress(account.verifiedWallet)}</span>
-            {gnsIdentity.fullName ? <> · {gnsIdentity.fullName}</> : null}{" "}
-            <button type="button" className={hubStyles.inlineCopy} onClick={() => void copyAddress()} aria-live="polite">
-              {copyStatus === "copied" ? "Address copied" : copyStatus === "error" ? "Copy failed" : "Copy address"}
-            </button>
-          </>
-        }
-      />
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <div>
+          <p className={styles.kicker}>{devnet ? "Wallet · Devnet" : "Wallet"}</p>
+          <h1>Wallet</h1>
+        </div>
+        <button type="button" className={styles.address} onClick={() => void copyAddress()} aria-live="polite" title={account.verifiedWallet}>
+          <span>{account.walletProviderLabel}</span>
+          <strong>
+            {copyStatus === "copied" ? "Address copied" : copyStatus === "error" ? "Copy failed" : shortenWalletAddress(account.verifiedWallet)}
+          </strong>
+        </button>
+      </header>
+      {gnsIdentity.fullName ? <p className={styles.owner}>Held by {gnsIdentity.fullName}</p> : null}
 
-      <section aria-label="Holdings" className="gwapos-portfolio-shell">
+      <section aria-label="Balance and holdings" className={`${styles.balance} gwapos-portfolio-shell`}>
         <WalletPortfolioCard />
       </section>
 
-      <div className={hubStyles.section}>
-        <HubPrimary
-          labelledBy="wallet-primary-title"
-          title={devnet ? "Mainnet transfers are disabled here" : "Move value"}
-          detail={
-            devnet
-              ? "This environment uses test assets and test programs only. Receiving and approved devnet workflows remain available."
-              : "Send shows the recipient, network and amount for review before your wallet asks you to sign."
-          }
+      <nav className={styles.actions} aria-label="Wallet actions">
+        {devnet ? (
+          <span className={styles.actionDisabled} aria-disabled="true">
+            <span className={styles.actionIcon} aria-hidden="true">↑</span>
+            Send
+          </span>
+        ) : (
+          <Link className={`${styles.action} ${styles.actionPrimary}`} href="/app/send" data-primary-action="">
+            <span className={styles.actionIcon} aria-hidden="true">↑</span>
+            Send
+          </Link>
+        )}
+        <Link
+          className={devnet ? `${styles.action} ${styles.actionPrimary}` : styles.action}
+          href="/app/receive"
+          {...(devnet ? { "data-primary-action": "" } : {})}
         >
-          {devnet ? (
-            <HubPrimaryLink href="/app/receive">Receive</HubPrimaryLink>
-          ) : (
-            <>
-              <HubPrimaryLink href="/app/send">Send</HubPrimaryLink>
-              <HubSecondaryLink href="/app/receive">Receive</HubSecondaryLink>
-            </>
-          )}
-        </HubPrimary>
-      </div>
+          <span className={styles.actionIcon} aria-hidden="true">↓</span>
+          Receive
+        </Link>
+        <Link className={styles.action} href="/app/activity">
+          <span className={styles.actionIcon} aria-hidden="true">≡</span>
+          Activity
+        </Link>
+      </nav>
 
-      <HubSection
-        label="Activity"
-        items={[
-          {
-            href: "/app/activity",
-            icon: "↗",
-            title: "Wallet activity",
-            detail: "Transactions, verified evidence and progress across GWAP OS.",
-            state: "Review",
-          },
-        ]}
-      />
+      {devnet ? (
+        <p className={styles.notice} role="note">
+          <strong>Mainnet transfers are disabled here.</strong> This environment uses test assets and test programs only. Receiving and approved devnet workflows remain available.
+        </p>
+      ) : (
+        <p className={styles.notice}>
+          Send shows the recipient, network and amount for review before your wallet asks you to sign.
+        </p>
+      )}
 
-      <HubNote>
+      <Link className={styles.activity} href="/app/activity">
+        <span>
+          <strong>Recent activity</strong>
+          <small>Transactions, verified evidence and progress across GWAP OS.</small>
+        </span>
+        <span aria-hidden="true">→</span>
+      </Link>
+
+      <p className={styles.security}>
         Signing always happens in your wallet ({account.walletProviderLabel}). Review every transaction before you approve it.
-      </HubNote>
-    </HubPage>
+      </p>
+    </div>
   );
 }

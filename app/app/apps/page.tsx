@@ -1,13 +1,22 @@
 "use client";
 
+import Image from "next/image";
+import Link from "next/link";
 import {
-  HubHeader,
   HubPage,
-  HubPrimary,
   HubPrimaryLink,
   HubSection,
 } from "../components/os-hub";
 import { useGwapOs } from "../components/os-provider";
+import styles from "./explore.module.css";
+
+const products = [
+  { href: "/app/marketplace", logo: "/logos/marketplace.webp", title: "Marketplace", detail: "Identity-aware work, services and collaboration briefs.", state: "requests", muted: false },
+  { href: "/app/vault", logo: "/logos/private-proof-vault.webp", title: "Private Proof Vault", detail: "Prove work and bind exact terms. Learn what it protects today.", state: "Learn", muted: false },
+  { href: "/app/identity", logo: "/logos/gns.webp", title: ".gwap identity", detail: "Your name, ownership and public profile.", state: "Account", muted: false },
+  { href: "/app/score", logo: "/logos/gwapscore.svg", title: "GwapScore", detail: "Reputation people can verify.", state: "Account", muted: false },
+  { href: "/app/browser", logo: "/logos/gwap.svg", title: "GWAP Browser", detail: "Open projects built with GWAP by .gwap address or keyword.", state: "In development", muted: true },
+] as const;
 
 /**
  * Explore destination (Operation CLARITY). Same URL as the former
@@ -19,29 +28,38 @@ export default function ExplorePage() {
 
   return (
     <HubPage>
-      <HubHeader
-        kicker="Explore"
-        title="Explore GWAP"
-        lead="Discover ideas, opportunities and the GWAP products available to you."
-      />
+      <header className={styles.masthead}>
+        <p>Explore</p>
+        <h1>Discover GWAP</h1>
+      </header>
 
-      <HubPrimary
-        labelledBy="explore-primary-title"
-        title="Find something worth building"
-        detail="Daily Ideas gives you one worthwhile opportunity for today. Save the ones you like and develop one into a project."
-      >
-        <HubPrimaryLink href="/app/ideas">Open Daily Ideas</HubPrimaryLink>
-      </HubPrimary>
+      <section className={styles.cover} aria-labelledby="explore-primary-title">
+        <div className={styles.coverText}>
+          <p className={styles.coverKicker}>Cover story · Daily Ideas 2.0</p>
+          <h2 id="explore-primary-title">Find something worth building</h2>
+          <p>Daily Ideas gives you one worthwhile opportunity for today. Save the ones you like and develop one into a project.</p>
+          <HubPrimaryLink href="/app/ideas">Open Daily Ideas</HubPrimaryLink>
+        </div>
+        <Image className={styles.coverArt} src="/logos/daily-ideas-2-official.webp" alt="" width={176} height={176} />
+      </section>
 
-      <HubSection
-        label="Discover"
-        twoColumn
-        items={[
-          { href: "/app/ideas", icon: "✦", title: "Daily Ideas 2.0", detail: "Discover, save, validate and develop ideas.", state: "Open" },
-          { href: "/app/marketplace", icon: "▤", title: "Marketplace", detail: "Identity-aware work, services and collaboration briefs.", state: `${requests} ${requests === 1 ? "request" : "requests"}` },
-          { href: "/app/browser", icon: "⌕", title: "GWAP Browser", detail: "Open projects built with GWAP by .gwap address or keyword.", state: "In development", muted: true },
-        ]}
-      />
+      <section className={styles.shelf} aria-labelledby="explore-products-title">
+        <h2 id="explore-products-title">Products</h2>
+        <ul className={styles.rail}>
+          {products.map((product) => (
+            <li key={product.href}>
+              <Link className={product.muted ? `${styles.product} ${styles.productMuted}` : styles.product} href={product.href}>
+                <span className={styles.productArt}>
+                  <Image src={product.logo} alt="" width={56} height={56} />
+                </span>
+                <strong>{product.title}</strong>
+                <small>{product.detail}</small>
+                <em>{product.state === "requests" ? `${requests} ${requests === 1 ? "request" : "requests"}` : product.state}</em>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <HubSection
         label="Learn"
