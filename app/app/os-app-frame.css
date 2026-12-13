@@ -151,6 +151,40 @@ body:has(.gwap-os.os-app-frame) {
   translate: none;
 }
 
+/* Pull-to-refresh indicator: sits just above the content region and follows
+   the finger; the gesture itself is handled in lib/pull-to-refresh.ts. */
+.os-frame-body > .os-pull-indicator {
+  position: absolute;
+  top: -40px;
+  left: 50%;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(19, 221, 19, 0.35);
+  border-radius: 50%;
+  background: rgba(4, 7, 5, 0.96);
+  color: #13dd13;
+  font-size: 18px;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+.os-frame-body > .os-pull-indicator.is-refreshing > span {
+  animation: os-pull-spin 0.8s linear infinite;
+}
+@keyframes os-pull-spin {
+  to { rotate: 360deg; }
+}
+.os-frame-body > .os-pull-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 /* Virtual keyboard open: give the focused field the space. */
 .gwapos-wallet-mode.os-app-frame.is-keyboard-open > .os-dock,
 .gwapos-wallet-mode.os-app-frame.is-keyboard-open .gwapos-action-fab {
@@ -184,5 +218,8 @@ body:has(.gwap-os.os-app-frame) {
 @media (prefers-reduced-motion: reduce) {
   .gwapos-wallet-mode.os-app-frame > .os-dock > a {
     transition: none;
+  }
+  .os-frame-body > .os-pull-indicator.is-refreshing > span {
+    animation: none;
   }
 }

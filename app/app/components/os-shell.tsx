@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { getOsNavigation, osAccountEntry, osDock } from "../lib/os-navigation";
+import { usePullToRefresh } from "../lib/pull-to-refresh";
 import { confirmLeaveDuringSensitiveOperation } from "../lib/sensitive-operation";
 import { shortenWalletAddress } from "../lib/wallet-format";
 import { BootSequence } from "./boot-sequence";
@@ -123,6 +124,10 @@ export function OsShell({ children }: { children: ReactNode }) {
     viewport.addEventListener("resize", onResize);
     return () => viewport.removeEventListener("resize", onResize);
   }, []);
+
+  // Pull down at the top of a screen to reload, as the browser would; off
+  // while a sheet, the palette or the keyboard is open.
+  const pull = usePullToRefresh(scrollRef, { enabled: !keyboardOpen && !actionOpen && !commandOpen });
 
   // Shell chrome asks before leaving a screen with an in-flight wallet
   // signature or confirmation. In-screen controls are unaffected.
@@ -244,6 +249,14 @@ export function OsShell({ children }: { children: ReactNode }) {
       ) : null}
 
       <div className="os-frame-body">
+        <div
+          className={pull.refreshing ? "os-pull-indicator is-refreshing" : "os-pull-indicator"}
+          style={{ transform: `translate(-50%, ${pull.distance}px)`, opacity: pull.distance ? Math.min(1, pull.distance / 72) : 0 }}
+          aria-hidden="true"
+        >
+          <span style={{ transform: `rotate(${pull.distance * 3}deg)` }}>↻</span>
+        </div>
+        {pull.refreshing ? <p className="os-pull-status" role="status">Refreshing</p> : null}
         <section className="os-v2-workspace" id="gwapos-screen" ref={scrollRef} tabIndex={-1} aria-label="Screen content">
           <div
             key={pathname}
