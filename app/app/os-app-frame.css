@@ -1,0 +1,188 @@
+/* Operation CLARITY Phase II: persistent application frame.
+
+   The signed-in shell is a fixed-height frame:
+     header (brand, account) · banners · route back link
+     content region (the only scroller)       + action button
+     dock (Home, Wallet, Work, Explore)
+   The dock sits in normal flow below the content region, so it stays visible
+   while scrolling and can never cover content. It uses the existing GWAP OS
+   palette; no new tokens. */
+
+html:has(.gwap-os.os-app-frame),
+body:has(.gwap-os.os-app-frame) {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.gwap-os.os-v2.gwapos-wallet-mode.os-app-frame {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  overflow: hidden;
+}
+
+.gwapos-wallet-mode.os-app-frame > .os-menubar {
+  position: relative;
+  top: auto;
+  flex: none;
+}
+
+.gwapos-wallet-mode.os-app-frame > .os-sync-banner,
+.gwapos-wallet-mode.os-app-frame > .os-devnet-banner,
+.gwapos-wallet-mode.os-app-frame > .os-route-hierarchy {
+  flex: none;
+}
+
+/* The back link is its own row in the frame; the floating layout's negative
+   margin would pull scrolled content underneath it. */
+.gwapos-wallet-mode.os-app-frame > .os-route-hierarchy {
+  z-index: 3;
+  margin: 0;
+  background: rgba(0, 5, 2, 0.94);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.os-app-frame > .os-frame-body {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.gwapos-wallet-mode.os-app-frame .os-frame-body > .os-v2-workspace {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+  /* Leave room for the action button above the last line of content. */
+  padding-bottom: 88px;
+  scroll-padding-bottom: 88px;
+  outline: none;
+}
+
+/* Action button: anchored to the content region's corner, above the dock. */
+.gwapos-wallet-mode.os-app-frame .os-frame-body > .gwapos-action-fab {
+  position: absolute;
+  left: auto;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: 14px;
+  z-index: 3;
+  transform: none;
+}
+
+/* Dock: solid, full-width bar in flow; safe areas live inside its padding. */
+.gwapos-wallet-mode.os-app-frame > .os-dock {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  z-index: 4;
+  flex: none;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  padding: 6px max(10px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0;
+  background: rgba(4, 7, 5, 0.97);
+  box-shadow: none;
+}
+
+.gwapos-wallet-mode.os-app-frame > .os-dock > a {
+  flex: 1 1 25%;
+  max-width: 150px;
+  min-width: 0;
+  min-height: 52px;
+  height: auto;
+  gap: 4px;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.gwapos-wallet-mode.os-app-frame > .os-dock > a:hover {
+  transform: none;
+  color: #e4ece5;
+}
+
+.gwapos-wallet-mode.os-app-frame > .os-dock > a.is-active {
+  background: transparent;
+  color: var(--gwap-green, #13dd13);
+}
+
+.gwapos-wallet-mode.os-app-frame > .os-dock > a.is-active .os-dock-icon {
+  fill: rgba(19, 221, 19, 0.16);
+}
+
+.gwapos-wallet-mode.os-app-frame > .os-dock > a > small {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+
+.gwapos-wallet-mode.os-app-frame > .os-dock > a:focus-visible {
+  outline: 2px solid #13dd13;
+  outline-offset: -2px;
+}
+
+.os-dock-icon {
+  display: block;
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+
+/* Undo the floating dock's centring (kept separate: the minifier drops
+   `translate` from a rule that also sets `transform`). */
+.gwapos-wallet-mode.os-app-frame > nav.os-dock {
+  translate: none;
+}
+
+/* Virtual keyboard open: give the focused field the space. */
+.gwapos-wallet-mode.os-app-frame.is-keyboard-open > .os-dock,
+.gwapos-wallet-mode.os-app-frame.is-keyboard-open .gwapos-action-fab {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .gwapos-wallet-mode.os-app-frame > .os-dock {
+    gap: 12px;
+    padding-top: 8px;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  }
+
+  .gwapos-wallet-mode.os-app-frame > .os-dock > a {
+    flex-direction: row;
+    gap: 8px;
+    min-height: 44px;
+    max-width: 170px;
+  }
+
+  .gwapos-wallet-mode.os-app-frame > .os-dock > a > small {
+    font-size: 13px;
+  }
+
+  .gwapos-wallet-mode.os-app-frame .os-frame-body > .gwapos-action-fab {
+    right: max(28px, env(safe-area-inset-right));
+    bottom: 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gwapos-wallet-mode.os-app-frame > .os-dock > a {
+    transition: none;
+  }
+}
