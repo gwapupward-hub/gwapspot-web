@@ -1,0 +1,78 @@
+/* GWAP OS navigation refinement. Reuses existing glass, color and typography. */
+.gwapos-wallet-mode .os-route-hierarchy {
+  position: relative;
+  z-index: 3;
+  width: min(1440px, 100%);
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin: 12px auto -24px;
+  padding: 0 clamp(18px, 5vw, 76px);
+}
+.gwapos-wallet-mode .os-route-back {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  gap: 6px;
+  border-radius: 10px;
+  padding: 0 7px;
+  color: #a9b8ac;
+  font-size: 11px;
+  font-weight: 780;
+  text-decoration: none;
+  transition: color .16s ease, background .16s ease;
+}
+.gwapos-wallet-mode .os-route-back > span {
+  color: #13dd13;
+  font-size: 23px;
+  font-weight: 500;
+  line-height: 1;
+}
+.gwapos-wallet-mode .os-route-back:hover,
+.gwapos-wallet-mode .os-route-back:focus-visible {
+  background: rgba(19,221,19,.06);
+  color: #f1fff2;
+}
+.gwapos-wallet-mode .os-route-back:focus-visible,
+.gwapos-wallet-mode .os-dock a:focus-visible {
+  outline: 2px solid #13dd13;
+  outline-offset: 2px;
+}
+.gwapos-wallet-mode .os-route-separator {
+  color: #536159;
+  font-size: 11px;
+}
+.gwapos-wallet-mode .os-route-title {
+  color: #e4ede6;
+  font-size: 11px;
+  font-weight: 790;
+}
+.gwapos-wallet-mode .os-route-content {
+  min-width: 0;
+  animation: gwapos-route-enter .2s cubic-bezier(.2,.75,.2,1) both;
+}
+@keyframes gwapos-route-enter {
+  from { opacity: .68; transform: translate3d(0, 7px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@media (max-width: 700px) {
+  .gwapos-wallet-mode .os-route-hierarchy {
+    min-height: 40px;
+    gap: 6px;
+    margin-top: 7px;
+    margin-bottom: -23px;
+    padding: 0 16px;
+  }
+  .gwapos-wallet-mode .os-route-back {
+    min-height: 44px;
+    font-size: 11px;
+  }
+  .gwapos-wallet-mode .os-route-title { font-size: 10px; }
+}
+.gwapos-wallet-mode .os-route-content.is-motion-reduced { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .gwapos-wallet-mode .os-route-content { animation: none !important; }
+  .gwapos-wallet-mode .os-route-back { transition: none; }
+}
