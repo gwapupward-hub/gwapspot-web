@@ -22,29 +22,33 @@ test("the copy-address button copies with a resilient clipboard fallback", () =>
 
 test("the OS shell renders wallet identity distinct from public marketing chrome", () => {
   const shell = read("./os-shell.tsx");
-  // Wallet identity + shortened address live in the shell menubar.
+  // Wallet identity (.gwap or shortened address) lives in the shell's account entry.
   assert.match(shell, /shortenWalletAddress\(account\.verifiedWallet\)/);
-  assert.match(shell, /Wallet identity status/);
+  assert.match(shell, /aria-label=\{`Account: \$\{handle\}`\}/);
   // The app shell must not embed public marketing site chrome or email onboarding.
   assert.doesNotMatch(shell, /SiteHeader|SiteFooter/);
   assert.doesNotMatch(shell, /loginMethods: \["email"\]/);
   assert.doesNotMatch(shell, /Create a Solana wallet with email/);
 });
 
-test("narrow screens keep wallet identity and settings in the shell", () => {
+test("narrow screens keep wallet identity, settings and sign-out one entry point away", () => {
   const shell = read("./os-shell.tsx");
   const walletCss = read("../gwapos-wallet.css");
+  const clarityCss = read("../os-clarity.css");
   const actions = read("./gwap-action-sheet.tsx");
-  const home = read("./dashboard-view.tsx");
+  const account = read("./account-hub-view.tsx");
+  const navigation = read("../lib/os-navigation.ts");
 
-  assert.match(shell, /aria-label="Wallet identity status"/);
-  assert.match(shell, /href="\/app\/settings"/);
+  // The always-visible account entry replaces the separate status strip, gear and sign-out.
+  assert.match(shell, /href=\{osAccountEntry\.href\}/);
+  assert.match(navigation, /href: "\/app\/account"/);
   assert.doesNotMatch(shell, /gwapos-mobile-signout/);
-  assert.match(walletCss, /\.gwapos-wallet-mode \.os-menubar-status \{[^}]*display:\s*flex;/);
-  assert.match(walletCss, /\.os-menubar-actions > \.os-sign-out-control \{\s*display:\s*inline-grid;/);
   assert.doesNotMatch(walletCss, /\.os-menubar-actions > a \{\s*display:\s*none/);
-  assert.match(actions, /href: "\/app\/settings"/);
-  assert.match(home, /href="\/app\/settings"/);
+  assert.match(clarityCss, /a\.os-account-entry \{[^}]*min-height:\s*44px;/);
+  // Account exposes settings and sign-out; the action sheet reaches Account.
+  assert.match(account, /href: "\/app\/settings"/);
+  assert.match(account, /<SignOutButton \/>/);
+  assert.match(actions, /href: "\/app\/account"/);
 });
 
 test("sign-out terminates the Privy session, not a dead wallet-adapter connection", () => {

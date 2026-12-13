@@ -1,0 +1,38 @@
+/* Operation CLARITY hub layout. Reuses the approved hybrid Home tokens
+   (cream/green feature, green #13dd13 accents, glass rows) — no new palette. */
+.page{width:min(100%,920px);margin:0 auto;padding:18px 14px 42px;color:#f7f2e7}
+.header{margin:0 0 18px}
+.kicker{margin:0;color:#13dd13;font-size:10px;font-weight:850;letter-spacing:.16em;text-transform:uppercase}
+.header h1{margin:6px 0 0;font-size:clamp(34px,8vw,56px);line-height:1;letter-spacing:-.05em;overflow-wrap:anywhere}
+.lead{margin:8px 0 0;max-width:58ch;color:#bec2b9;font-size:14px;line-height:1.45}
+.primary{display:grid;gap:12px;padding:clamp(16px,3vw,28px);border-radius:20px;background:#faf2e5;color:#151713}
+.primary h2{margin:0;font-size:clamp(22px,4vw,32px);line-height:1.08;letter-spacing:-.035em;overflow-wrap:anywhere}
+.primary p{margin:0;font-size:14px;line-height:1.45;color:#3d4138}
+.primaryActions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.primaryAction{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 18px;border-radius:24px;background:#006d32;color:#fff;font-weight:650;text-decoration:none;border:0;font:inherit;cursor:pointer}
+.secondaryAction{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border-radius:24px;border:1px solid #c9c2b4;background:transparent;color:#151713;font-weight:600;text-decoration:none;font:inherit;cursor:pointer}
+.primaryAction:focus-visible,.secondaryAction:focus-visible,.row:focus-visible,.disclosure summary:focus-visible{outline:2px solid #13dd13;outline-offset:2px}
+.section{margin-top:24px}
+.sectionLabel{margin:0 0 9px;color:rgba(230,240,232,.5);font-size:10px;font-weight:850;letter-spacing:.14em;text-transform:uppercase}
+.list{display:grid;gap:9px;margin:0;padding:0;list-style:none}
+.row{display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:11px;min-height:64px;padding:12px;border:1px solid rgba(255,255,255,.075);border-radius:18px;background:linear-gradient(180deg,rgba(15,21,17,.8),rgba(5,8,6,.74));box-shadow:inset 0 1px rgba(255,255,255,.045);color:inherit;text-decoration:none;transition:border-color .16s ease,transform .16s ease}
+.row:hover{border-color:rgba(19,221,19,.28)}
+.row:active{transform:scale(.99)}
+.icon{width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:rgba(19,221,19,.08);border:1px solid rgba(19,221,19,.14);color:#13dd13;font-size:16px;font-weight:900}
+.body{min-width:0}
+.body strong{display:block;color:#f2faf3;font-size:14px;letter-spacing:-.01em}
+.body small{display:block;margin-top:3px;color:rgba(230,240,232,.6);font-size:12px;line-height:1.35}
+.state{color:#13dd13;font-size:11px;font-weight:800;text-align:right;white-space:nowrap}
+.muted .icon{color:rgba(230,240,232,.55);background:rgba(255,255,255,.035);border-color:rgba(255,255,255,.07)}
+.muted .state{color:rgba(230,240,232,.6)}
+.note{margin:12px 0 0;padding:11px 12px;border:1px solid rgba(19,221,19,.12);border-radius:15px;background:rgba(19,221,19,.04);color:rgba(230,240,232,.72);font-size:12px;line-height:1.5}
+.disclosure{margin-top:24px;border:1px solid rgba(255,255,255,.08);border-radius:18px;background:rgba(5,8,6,.5)}
+.disclosure summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:0 16px;cursor:pointer;list-style:none;color:#f2faf3;font-weight:700}
+.disclosure summary::-webkit-details-marker{display:none}
+.disclosure summary::after{content:"+";color:#13dd13;font-size:20px;line-height:1}
+.disclosure[open] summary::after{content:"−"}
+.disclosure summary small{margin-left:auto;color:rgba(230,240,232,.55);font-size:11px;font-weight:600}
+.disclosureBody{padding:0 14px 16px}
+.inlineCopy{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:transparent;color:#f2faf3;font:inherit;font-size:12px;cursor:pointer}
+@media(min-width:760px){.page{padding:34px 24px 60px}.list.two{grid-template-columns:repeat(2,minmax(0,1fr))}.row{min-height:76px;padding:15px}}
+@media(prefers-reduced-motion:reduce){.row{transition:none}.row:active{transform:none}}

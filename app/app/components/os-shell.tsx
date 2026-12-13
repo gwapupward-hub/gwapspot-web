@@ -3,9 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useMemo, useRef, useState, type ReactNode } from "react";
-import { getOsNavigation, osDock } from "../lib/os-navigation";
-import { useWalletPortfolio } from "../lib/use-wallet-portfolio";
+import { useMemo, useState, type ReactNode } from "react";
+import { getOsNavigation, osAccountEntry, osDock } from "../lib/os-navigation";
 import { shortenWalletAddress } from "../lib/wallet-format";
 import { BootSequence } from "./boot-sequence";
 import { CommandPalette } from "./command-palette";
@@ -13,7 +12,6 @@ import { GwapActionSheet } from "./gwap-action-sheet";
 import { GwapMetalButton } from "./gwap-metal-button";
 import { PpvCommerceInboxIndicator } from "./ppv-commerce-inbox-indicator";
 import { useGwapOs } from "./os-provider";
-import { SignOutButton } from "./sign-out-button";
 
 export function OsShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -31,34 +29,10 @@ export function OsShell({ children }: { children: ReactNode }) {
   } = useGwapOs();
   const [commandOpen, setCommandOpen] = useState(false);
   const [actionOpen, setActionOpen] = useState(false);
-  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
-  const copyResetRef = useRef<number | null>(null);
-  const portfolio = useWalletPortfolio(runtimeMode === "production");
-
   const handle = useMemo(
     () => gnsIdentity.fullName || shortenWalletAddress(account.verifiedWallet),
     [account.verifiedWallet, gnsIdentity.fullName],
   );
-
-  const balance =
-    portfolio.status === "ready" && portfolio.payload.sol.amount !== null
-      ? `${portfolio.payload.sol.amount.toFixed(2)} SOL`
-      : null;
-
-  async function copyWalletAddress() {
-    if (copyResetRef.current) window.clearTimeout(copyResetRef.current);
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
-      await navigator.clipboard.writeText(account.verifiedWallet);
-      setCopyStatus("copied");
-    } catch {
-      setCopyStatus("error");
-    }
-    copyResetRef.current = window.setTimeout(() => {
-      setCopyStatus("idle");
-      copyResetRef.current = null;
-    }, 1800);
-  }
 
   return (
     <main className="gwap-os os-v2 gwapos-wallet-mode">
@@ -94,70 +68,32 @@ export function OsShell({ children }: { children: ReactNode }) {
           ) : null}
         </Link>
 
-        <div className="os-menubar-status" aria-label="Wallet identity status">
-          <span className={`os-runtime-dot state-${gnsIdentity.status}`} />
-          <span className="os-menubar-avatar" aria-hidden="true">
-            {gnsIdentity.avatar ? (
-              <img src={gnsIdentity.avatar} alt="" />
-            ) : (
-              handle.charAt(0).toUpperCase()
-            )}
-          </span>
-          <span className="os-status-item">
-            <small>IDENTITY</small>
-            <span className="os-identity-value">
-              <strong>{handle}</strong>
-              <button
-                type="button"
-                className="os-copy-address"
-                onClick={() => void copyWalletAddress()}
-                aria-label="Copy wallet address"
-                title={account.verifiedWallet}
-              >
-                {copyStatus === "copied" ? "Copied" : copyStatus === "error" ? "Failed" : "Copy"}
-              </button>
-            </span>
-          </span>
-          <span className="os-status-item os-trust"><small>TRUST</small><strong>{gnsIdentity.score ?? "—"}</strong></span>
-          <span className="os-status-item os-balance">
-            {runtimeMode === "devnet" ? (
-              <>
-                <small>NETWORK</small>
-                <strong>DEVNET</strong>
-              </>
-            ) : (
-              <>
-                <small>{portfolio.status === "error" ? "WALLET" : account.walletProviderLabel.toUpperCase()}</small>
-                {portfolio.status === "error" ? (
-                  <button type="button" className="os-balance-retry" onClick={portfolio.refetch}>
-                    Retry
-                  </button>
-                ) : (
-                  <strong>{balance ?? "—"}</strong>
-                )}
-              </>
-            )}
-          </span>
-        </div>
-
         <div className="os-menubar-actions">
           <PpvCommerceInboxIndicator />
           <button
             type="button"
             className="os-command-trigger"
             onClick={() => setCommandOpen(true)}
-            aria-label="Open GWAP command palette"
+            aria-label="Search GWAP OS"
           >
-            <span>✦</span> Ask GWAP
+            <span aria-hidden="true">⌕</span> <span className="os-command-label">Search</span>
           </button>
           <Link
-            href="/app/settings"
-            className={pathname.startsWith("/app/settings") ? "is-active" : undefined}
-            aria-label="Settings"
+            href={osAccountEntry.href}
+            className={`os-account-entry${navigation.section === "account" ? " is-active" : ""}`}
+            aria-current={navigation.section === "account" ? "page" : undefined}
+            aria-label={`Account: ${handle}`}
           >
-            ⚙
+            <span className={`os-runtime-dot state-${gnsIdentity.status}`} aria-hidden="true" />
+            <span className="os-menubar-avatar" aria-hidden="true">
+              {gnsIdentity.avatar ? (
+                <img src={gnsIdentity.avatar} alt="" />
+              ) : (
+                handle.charAt(0).toUpperCase()
+              )}
+            </span>
+            <span className="os-account-handle">{handle}</span>
           </Link>
-          <SignOutButton compact />
         </div>
       </header>
 

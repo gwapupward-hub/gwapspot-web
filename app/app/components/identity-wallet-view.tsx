@@ -9,6 +9,7 @@ import type { GwapScoreResult } from "../../lib/gwap-score";
 import { useGwapOs } from "./os-provider";
 import { GnsProfileEditor } from "./gns-profile-editor";
 import { IdentityView } from "./identity-view";
+import { HubDisclosure } from "./os-hub";
 import styles from "./identity-wallet-view.module.css";
 
 function shortAddress(address: string) {
@@ -79,7 +80,7 @@ export function IdentityWalletView({ suggestedName = "" }: { suggestedName?: str
         </div>
       </section>
 
-      <div className={styles.grid}>
+      <div className={`${styles.grid} ${styles.single}`}>
         <section className={styles.card}>
           <header className={styles.cardHeader}>
             <div><p className={styles.eyebrow}>IDENTITY SNAPSHOT</p><h2>Your GwapOS account</h2></div>
@@ -94,21 +95,6 @@ export function IdentityWalletView({ suggestedName = "" }: { suggestedName?: str
           <div style={{ marginTop: 14 }}><GwapScoreDisplay result={score} variant="card" /></div>
         </section>
 
-        <section className={styles.card}>
-          <header className={styles.cardHeader}>
-            <div><p className={styles.eyebrow}>CONNECTED WALLET</p><h2>Identity anchor</h2></div>
-            <small>{account.walletProvider === "external" ? "External wallet" : "Embedded wallet"}</small>
-          </header>
-          <div className={styles.wallet}>
-            <div><span>Verified Solana wallet</span><strong>{account.verifiedWallet}</strong></div>
-            <button type="button" onClick={copyWallet}>{copied ? "COPIED" : "COPY"}</button>
-          </div>
-          <div className={styles.pipeline} style={{ marginTop: 12 }}>
-            <div className={styles.pipelineRow}><span className={styles.pipelineIcon}>◎</span><div><strong>.gwap resolution</strong><small>{registryBacked ? `${displayName} is resolved for this wallet.` : `${displayName} is cached while ownership is revalidated.`}</small></div><span className={styles.pipelineState}>{registryBacked ? "Live" : "Sync"}</span></div>
-            <div className={styles.pipelineRow}><span className={styles.pipelineIcon}>◇</span><div><strong>GwapScore context</strong><small>Reputation travels with your GwapOS identity.</small></div><span className={styles.pipelineState}>{gnsIdentity.scoreStatus === "scored" ? "Live" : "Sync"}</span></div>
-            <div className={styles.pipelineRow}><span className={styles.pipelineIcon}>✓</span><div><strong>Wallet continuity</strong><small>{registryBacked ? "The authenticated wallet was matched to this .gwap by GNS." : "Cached identity never counts as wallet ownership proof."}</small></div><span className={styles.pipelineState}>{registryBacked ? "Verified" : "Sync"}</span></div>
-          </div>
-        </section>
       </div>
 
       <div style={{ marginTop: 14 }}>
@@ -130,6 +116,24 @@ export function IdentityWalletView({ suggestedName = "" }: { suggestedName?: str
       </div>
 
       {registryBacked && gnsIdentity.name ? <div className={styles.profileEditor}><GnsProfileEditor name={gnsIdentity.name} /></div> : null}
+
+      <HubDisclosure summary="Ownership and verification details" hint="Wallet anchor, resolution, continuity">
+        <section className={styles.card}>
+            <header className={styles.cardHeader}>
+              <div><p className={styles.eyebrow}>CONNECTED WALLET</p><h2>Identity anchor</h2></div>
+              <small>{account.walletProvider === "external" ? "External wallet" : "Embedded wallet"}</small>
+            </header>
+            <div className={styles.wallet}>
+              <div><span>Verified Solana wallet</span><strong>{account.verifiedWallet}</strong></div>
+              <button type="button" onClick={copyWallet}>{copied ? "COPIED" : "COPY"}</button>
+            </div>
+            <div className={styles.pipeline} style={{ marginTop: 12 }}>
+              <div className={styles.pipelineRow}><span className={styles.pipelineIcon}>◎</span><div><strong>.gwap resolution</strong><small>{registryBacked ? `${displayName} is resolved for this wallet.` : `${displayName} is cached while ownership is revalidated.`}</small></div><span className={styles.pipelineState}>{registryBacked ? "Live" : "Sync"}</span></div>
+              <div className={styles.pipelineRow}><span className={styles.pipelineIcon}>◇</span><div><strong>GwapScore context</strong><small>Reputation travels with your GwapOS identity.</small></div><span className={styles.pipelineState}>{gnsIdentity.scoreStatus === "scored" ? "Live" : "Sync"}</span></div>
+              <div className={styles.pipelineRow}><span className={styles.pipelineIcon}>✓</span><div><strong>Wallet continuity</strong><small>{registryBacked ? "The authenticated wallet was matched to this .gwap by GNS." : "Cached identity never counts as wallet ownership proof."}</small></div><span className={styles.pipelineState}>{registryBacked ? "Verified" : "Sync"}</span></div>
+            </div>
+          </section>
+      </HubDisclosure>
     </div>
   );
 }
