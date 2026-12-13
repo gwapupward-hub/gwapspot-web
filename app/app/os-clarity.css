@@ -67,6 +67,10 @@
 .gwapos-wallet-mode .os-dock a > small {
   font-size: 11px;
 }
+/* Inactive dock labels meet 4.5:1 on the dock surface (was #657168, 3.9:1). */
+.gwapos-wallet-mode .os-dock a:not(.is-active) {
+  color: #8b968e;
+}
 
 /* Hub "Holdings" wrapper reuses the existing portfolio shell. */
 .gwapos-wallet-mode .gwapos-portfolio-shell {

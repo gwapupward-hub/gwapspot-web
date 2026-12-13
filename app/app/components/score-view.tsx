@@ -33,7 +33,7 @@ export function ScoreView() {
         <article className="os-runtime-panel os-score-console">
           <div className="os-console-chrome"><span>gwapscore.read</span><span>{hasScore ? "LIVE" : "NO SIGNAL"}</span></div>
           <GwapScoreDisplay result={score} variant="hero" />
-          <div className="os-score-track" aria-label={hasScore ? `GwapScore ${gnsIdentity.score} out of 900` : "GwapScore unavailable"}><i style={{ width: hasScore ? `${progress}%` : "0%" }} /></div>
+          <div className="os-score-track" role="img" aria-label={hasScore ? `GwapScore ${gnsIdentity.score} out of 900` : "GwapScore unavailable"}><i style={{ width: hasScore ? `${progress}%` : "0%" }} /></div>
           <div className="os-score-range"><span>300</span><span>900</span></div>
           <dl>
             <div><dt>Wallet</dt><dd>{account.verifiedWallet}</dd></div>
