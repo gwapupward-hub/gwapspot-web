@@ -6,7 +6,8 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { GWAPMOJIS_STICKERS, gwapMojisStickerUrl } from "../lib/gwapmojis-pack";
 
-type GwapMojisSurface = "public_home" | "gwapos_home";
+// Public homepage only: GwapMojis is not promoted inside GWAP OS (founder decision, 2026-12-13).
+type GwapMojisSurface = "public_home";
 type GwapMojisVariant = "feature" | "compact";
 
 type GwapMojisPromoProps = {
@@ -18,7 +19,6 @@ type AnalyticsProperties = Record<string, string | number | boolean>;
 
 const SURFACE_SOURCES = {
   public_home: "homepage",
-  gwapos_home: "gwapos",
 } as const;
 
 // The pack's own approved artwork doubles as the promo tile.

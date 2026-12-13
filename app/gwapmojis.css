@@ -7,10 +7,6 @@
   color: #fff;
 }
 
-.gwapmojis-float.is-gwapos_home {
-  top: calc(env(safe-area-inset-top, 0px) + 82px);
-}
-
 .gwapmojis-launcher {
   position: relative;
   display: block;
@@ -150,8 +146,7 @@
 }
 
 @media (max-width: 700px) {
-  .gwapmojis-float,
-  .gwapmojis-float.is-gwapos_home {
+  .gwapmojis-float {
     top: calc(env(safe-area-inset-top, 0px) + 78px);
     right: 13px;
   }

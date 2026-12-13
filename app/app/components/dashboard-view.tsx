@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
-import { GwapMojisPromo } from "../../components/gwapmojis-promo";
 import { PpvVerifiedActivity } from "../../components/ppv/ppv-verified-activity";
 import {
   createActivationProgress,
@@ -274,7 +273,6 @@ export function DashboardView({
         </section>
       </HubDisclosure>
 
-      <GwapMojisPromo surface="gwapos_home" variant="compact" />
     </div>
   );
 }
