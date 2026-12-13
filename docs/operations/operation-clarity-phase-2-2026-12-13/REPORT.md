@@ -110,7 +110,7 @@ Before = main `e68b781`; after = this branch.
 | `npm audit --omit=dev --audit-level=critical` | 0 critical / 25 high / 12 moderate | same | PASS (unchanged) |
 | `npm run lint` | 0 errors / 22 warnings | 0 errors / 22 warnings | PASS |
 | `npm run typecheck` | ok | ok | PASS |
-| `npm test` | 646 / 646 | 656 / 656 | PASS (+10 new) |
+| `npm test` | 646 / 646 | 661 / 661 | PASS (+15 new) |
 | `npm run build` (Next 16.4.2, Turbopack) | ok | ok | PASS |
 
 New tests:
@@ -120,7 +120,7 @@ New tests:
 ### 4a. Clean gate run on the branch head
 
 At `c228c9143f28aa98997f46997e43c1a00d75a881`, merge base `e68b7817155b9e900477f7d5cbfbd9937c72a0ff`, after `rm -rf node_modules .next`:
-`ci=0, audit_prod_critical_gate=0, lint=0 (0 errors / 22 warnings), typecheck=0, test=0 (656 pass / 0 fail), build=0`.
+`ci=0, audit_prod_critical_gate=0, lint=0 (0 errors / 22 warnings), typecheck=0, test=0 (661 pass / 0 fail), build=0`.
 
 The full dev-inclusive audit is unchanged: 1 critical, 25 high, 19 moderate. No dependency changed.
 
@@ -159,18 +159,18 @@ Other accessibility results:
 3. **Live auth and data.** `auth.privy.io` and `explorer-api.walletconnect.com` are blocked here. So balances, the Daily Ideas feature card, active projects and receipts show their unavailable states in screenshots.
    - The cream idea "feature article" styling is covered by CSS and tests but was not rendered with live data.
    - `/app/vault/receipts` performs its own server-side auth check and redirects to sign-in in the harness, the same before and after.
-4. **Pull-to-refresh.** Browsers that tie pull-to-refresh to document scroll (Android Chrome) will no longer offer it inside GWAP OS screens, because the document itself no longer scrolls.
+4. **Pull-to-refresh (restored, per founder decision P2-D4).** The browser's own pull-to-refresh needs document scroll, which the app frame removes, so GWAP OS now provides its own: pulling down from the top of a screen reloads the page, as the browser did. It is off while a wallet signature, the keyboard, the action sheet or Search is open, and does not start from form fields. Verified with emulated touch in Chromium only (full pull reloads; short pull, horizontal swipe and pull while scrolled down do not); not tested on a real Android or iOS device.
 5. **Account hub** keeps its Phase I layout; it is a settings hub, not a product.
 
 ## 7. Founder review requirements
 
 | # | Decision | Default in this branch |
 |---|---|---|
-| P2-D1 | Action button moved from the bottom centre to the bottom-right of the content region, so it no longer covers centred content | Moved |
-| P2-D2 | Dock style: solid full-width bar with line icons (per reference images) instead of the floating glass pill | Solid bar |
-| P2-D3 | Identity "Share profile" uses the device share sheet, or copies the existing public profile URL | Added |
-| P2-D4 | Pull-to-refresh trade-off on Android (limitation 4) | Accepted pending review |
-| P2-D5 | Phase I decision D3 (GwapMojis floating promo on Home) is still open | Unchanged |
+| P2-D1 | Action button moved from the bottom centre to the bottom-right of the content region, so it no longer covers centred content | **Approved by founder** |
+| P2-D2 | Dock style: solid full-width bar with line icons (per reference images) instead of the floating glass pill | **Approved by founder** |
+| P2-D3 | Identity "Share profile" uses the device share sheet, or copies the existing public profile URL | **Approved by founder** |
+| P2-D4 | Pull-to-refresh trade-off on Android (limitation 4) | **Not accepted:** pull-to-refresh restored (`app/app/lib/pull-to-refresh.ts`) |
+| P2-D5 | Phase I decision D3 (GwapMojis floating promo on Home) | **Removed from GWAP OS** by founder decision; still on the public homepage |
 
 ## 8. Acceptance gates
 
@@ -189,7 +189,7 @@ Other accessibility results:
 
 **Overall: PARTIAL.** Production readiness: **not yet**. Before merging:
 - run on-device checks (iPhone Safari, installed PWA, Android Chrome) of the dock, keyboard, safe areas and Back scroll restoration on the Vercel preview with live login;
-- decide P2-D1 to P2-D4.
+- P2-D1 to P2-D5 are decided (see the decisions table).
 
 ## 9. Rollback
 
