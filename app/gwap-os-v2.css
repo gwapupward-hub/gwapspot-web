@@ -237,7 +237,7 @@
 .os-profile-terminal dl div,
 .os-score-console dl div { min-width: 0; display: grid; grid-template-columns: 100px 1fr; gap: 12px; padding: 11px 12px; background: #040705; }
 .os-profile-terminal dt,
-.os-score-console dt { color: #4f5b52; font-size: 7px; }
+.os-score-console dt { color: #8b968e; font-size: 7px; }
 .os-profile-terminal dd,
 .os-score-console dd { overflow-wrap: anywhere; margin: 0; color: #a9b5ab; font-size: 8px; }
 .os-profile-terminal .os-inline-actions { grid-column: 1 / -1; }
@@ -284,7 +284,7 @@
 .os-gns-steps li span { color: var(--os-green); font-size: 7px; font-weight: 900; }
 
 .os-score-number { display: flex; flex-direction: column; align-items: center; padding: 28px 0 22px; }
-.os-score-number small { color: #59655d; font-size: 7px; letter-spacing: .18em; }
+.os-score-number small { color: #8b968e; font-size: 7px; letter-spacing: .18em; }
 .os-score-number strong { margin-top: 5px; color: var(--os-green); font-size: clamp(68px, 11vw, 128px); line-height: .9; letter-spacing: -.09em; text-shadow: 0 0 42px rgba(19,221,19,.14); }
 .os-score-number span { margin-top: 10px; color: #78847b; font-size: 8px; text-transform: uppercase; }
 .os-score-track { height: 8px; overflow: hidden; border: 1px solid rgba(19,221,19,.13); background: rgba(255,255,255,.04); }
@@ -301,7 +301,7 @@
 .os-profile-terminal > .gwap-score-display { grid-column: 1 / -1; }
 .os-score-console > .gwap-score-display.is-hero { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 28px 0 22px; border: 0; background: transparent; text-align: center; }
 .os-score-console > .gwap-score-display.is-hero > span { display: flex; align-items: center; flex-direction: column; padding: 0; background: transparent; }
-.os-score-console > .gwap-score-display.is-hero > span:first-child small { color: #59655d; font-size: 7px; letter-spacing: .18em; }
+.os-score-console > .gwap-score-display.is-hero > span:first-child small { color: #8b968e; font-size: 7px; letter-spacing: .18em; }
 .os-score-console > .gwap-score-display.is-hero > span:first-child strong { margin-top: 5px; color: var(--os-green); font-size: clamp(68px, 11vw, 128px); line-height: .9; letter-spacing: -.09em; text-shadow: 0 0 42px rgba(19,221,19,.14); }
 .os-score-console > .gwap-score-display.is-hero.is-unscored > span:first-child strong,
 .os-score-console > .gwap-score-display.is-hero.is-unavailable > span:first-child strong { font-size: clamp(36px, 7vw, 72px); letter-spacing: -.05em; }

@@ -20,6 +20,7 @@ import { SessionCheckUnavailable } from "./components/session-check-unavailable"
 import "./os-styles.css";
 import "./gwapos-wallet.css";
 import "./gwapos-mobile-hardening.css";
+import "./os-clarity.css";
 import {
   cachedGnsIdentity,
   loadAccountWorkspace,

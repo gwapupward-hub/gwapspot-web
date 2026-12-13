@@ -21,10 +21,10 @@ import {
 import { getNextBestAction } from "../../lib/next-best-action";
 import { getProfileCompletion } from "../lib/os-state";
 import styles from "./hybrid-home.module.css";
+import { HubDisclosure } from "./os-hub";
 import { useGwapOs } from "./os-provider";
 import { TrustHomeActiveWork } from "./trust-home-active-work";
 import { TrustHomeOpportunityReadiness } from "./trust-home-opportunity-readiness";
-import { WalletPortfolioCard } from "./wallet-portfolio-card";
 
 type TrustFoundationItem = {
   href: string;
@@ -170,6 +170,23 @@ export function DashboardView({
           </div>
         </article>
       </section>
+      {gnsIdentity.status !== "found" ? (
+        <section aria-labelledby="foundations-heading" className={styles.foundations}>
+          <h2 id="foundations-heading">How GWAP works</h2>
+          <ol>
+            <li><strong>Build</strong><span>Turn an idea into a real project.</span></li>
+            <li><strong>Establish</strong><span>Claim a .gwap identity people can recognize.</span></li>
+            <li><strong>Prove</strong><span>Record completed work as verifiable proof.</span></li>
+            <li><strong>Protect</strong><span>Keep agreements and receipts with your wallet authority.</span></li>
+          </ol>
+        </section>
+      ) : null}
+
+      <section aria-labelledby="continue-heading" className={styles.recent}>
+        <h2 id="continue-heading">Continue where you left off</h2>
+        <TrustHomeActiveWork key={account.verifiedWallet} />
+      </section>
+
       <section aria-labelledby="recent-heading" className={styles.recent}>
         <h2 id="recent-heading">Recent activity</h2>
         <PpvVerifiedActivity compact wallet={account.verifiedWallet}
@@ -178,112 +195,84 @@ export function DashboardView({
         <Link href="/app/ppv/activity">View all verified activity →</Link>
       </section>
 
-      <div className="gwapos-home-grid">
-        <div>
-          <section className="gwapos-section" aria-labelledby="trust-foundation-title">
-            <div className="gwapos-section-head">
-              <div>
-                <p className="gwapos-kicker">Your Trust Foundation</p>
-                <h2 id="trust-foundation-title">What people can learn about you</h2>
-              </div>
-              <Link href="/app/trust">Full Trust Graph →</Link>
+      <HubDisclosure summary="More for you" hint="Trust, opportunities, quick paths, wallet">
+        <section className="gwapos-section" aria-labelledby="trust-foundation-title">
+          <div className="gwapos-section-head">
+            <div>
+              <p className="gwapos-kicker">Your Trust Foundation</p>
+              <h2 id="trust-foundation-title">What people can learn about you</h2>
             </div>
-
-            <div className="gwapos-pulse">
-              {trustFoundation.map((item) => (
-                <Link className="gwapos-pulse-row" href={item.href} key={item.title}>
-                  <span aria-hidden="true">{item.icon}</span>
-                  <div>
-                    <p>{item.title}</p>
-                    <small>{item.note}</small>
-                  </div>
-                  <strong>{item.status}</strong>
-                </Link>
-              ))}
-            </div>
-          </section>
-
-        </div>
-        <div>
-          <section className="gwapos-section" aria-labelledby="active-work-title">
-            <div className="gwapos-section-head">
-              <div>
-                <p className="gwapos-kicker">Active Work</p>
-                <h2 id="active-work-title">What you are actually building</h2>
-              </div>
-              <Link href="/app/ideas/lab">Open Idea Lab →</Link>
-            </div>
-            <TrustHomeActiveWork key={account.verifiedWallet} />
-          </section>
-
-          <TrustHomeOpportunityReadiness />
-
-          <section className="gwapos-section" aria-labelledby="quick-paths-title">
-            <div className="gwapos-section-head">
-              <div>
-                <p className="gwapos-kicker">Quick Paths</p>
-                <h2 id="quick-paths-title">What do you need right now?</h2>
-              </div>
-            </div>
-
-            <div className="gwapos-pulse">
-              <Link className="gwapos-pulse-row" href="/app/ideas/lab">
-                <span aria-hidden="true">→</span>
-                <div>
-                  <p>Build something</p>
-                  <small>Turn an idea into a real project.</small>
-                </div>
-                <strong>Build</strong>
-              </Link>
-              <Link className="gwapos-pulse-row" href="/app/score">
-                <span aria-hidden="true">↗</span>
-                <div>
-                  <p>Strengthen reputation</p>
-                  <small>Review the signals behind your credibility.</small>
-                </div>
-                <strong>Review</strong>
-              </Link>
-              <Link className="gwapos-pulse-row" href="/app/ppv">
-                <span aria-hidden="true">◇</span>
-                <div>
-                  <p>Protect or prove work</p>
-                  <small>Create proofs, agreements, and inspect verified activity.</small>
-                </div>
-                <strong>Open</strong>
-              </Link>
-              <Link className="gwapos-pulse-row" href="/#overview">
-                <span aria-hidden="true">◎</span>
-                <div>
-                  <p>Choose a different goal</p>
-                  <small>Change what GWAP should help you accomplish next.</small>
-                </div>
-                <strong>Change</strong>
-              </Link>
-              <Link className="gwapos-pulse-row" href="/app/settings">
-                <span aria-hidden="true">⚙</span>
-                <div>
-                  <p>Account settings</p>
-                  <small>Manage account access, linked services, wallet context, and sign-out.</small>
-                </div>
-                <strong>Open</strong>
-              </Link>
-            </div>
-          </section>
-        </div>
-      </div>
-
-      <section className="gwapos-section" aria-labelledby="wallet-context-title">
-        <div className="gwapos-section-head">
-          <div>
-            <p className="gwapos-kicker">Supporting Infrastructure</p>
-            <h2 id="wallet-context-title">Wallet context</h2>
+            <Link href="/app/trust">Full Trust Graph →</Link>
           </div>
-          <p>Available when you need it</p>
-        </div>
-        <div className="gwapos-portfolio-shell">
-          <WalletPortfolioCard />
-        </div>
-      </section>
+
+          <div className="gwapos-pulse">
+            {trustFoundation.map((item) => (
+              <Link className="gwapos-pulse-row" href={item.href} key={item.title}>
+                <span aria-hidden="true">{item.icon}</span>
+                <div>
+                  <p>{item.title}</p>
+                  <small>{item.note}</small>
+                </div>
+                <strong>{item.status}</strong>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        <TrustHomeOpportunityReadiness />
+
+        <section className="gwapos-section" aria-labelledby="quick-paths-title">
+          <div className="gwapos-section-head">
+            <div>
+              <p className="gwapos-kicker">Quick Paths</p>
+              <h2 id="quick-paths-title">What do you need right now?</h2>
+            </div>
+          </div>
+
+          <div className="gwapos-pulse">
+            <Link className="gwapos-pulse-row" href="/app/ideas/lab">
+              <span aria-hidden="true">→</span>
+              <div>
+                <p>Build something</p>
+                <small>Turn an idea into a real project.</small>
+              </div>
+              <strong>Build</strong>
+            </Link>
+            <Link className="gwapos-pulse-row" href="/app/score">
+              <span aria-hidden="true">↗</span>
+              <div>
+                <p>Strengthen reputation</p>
+                <small>Review the signals behind your credibility.</small>
+              </div>
+              <strong>Review</strong>
+            </Link>
+            <Link className="gwapos-pulse-row" href="/app/ppv">
+              <span aria-hidden="true">◇</span>
+              <div>
+                <p>Protect or prove work</p>
+                <small>Create proofs, agreements, and inspect verified activity.</small>
+              </div>
+              <strong>Open</strong>
+            </Link>
+            <Link className="gwapos-pulse-row" href="/app/wallet">
+              <span aria-hidden="true">◈</span>
+              <div>
+                <p>Wallet</p>
+                <small>Holdings, Send, Receive and wallet activity.</small>
+              </div>
+              <strong>Open</strong>
+            </Link>
+            <Link className="gwapos-pulse-row" href="/#overview">
+              <span aria-hidden="true">◎</span>
+              <div>
+                <p>Choose a different goal</p>
+                <small>Change what GWAP should help you accomplish next.</small>
+              </div>
+              <strong>Change</strong>
+            </Link>
+          </div>
+        </section>
+      </HubDisclosure>
 
       <GwapMojisPromo surface="gwapos_home" variant="compact" />
     </div>

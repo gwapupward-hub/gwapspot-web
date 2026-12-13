@@ -47,6 +47,6 @@ test("Trust Home no longer depends on ecosystem product recency", () => {
   assert.doesNotMatch(page, /ecosystemProducts/);
   assert.doesNotMatch(page, /products=/);
   assert.doesNotMatch(dashboard, /EcosystemProduct/);
-  assert.match(dashboard, /Active Work/);
-  assert.match(dashboard, /What you are actually building/);
+  assert.match(dashboard, /Continue where you left off/);
+  assert.match(dashboard, /<TrustHomeActiveWork/);
 });

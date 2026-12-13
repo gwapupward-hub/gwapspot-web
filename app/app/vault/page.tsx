@@ -5,6 +5,7 @@ const actions = [
   {
     icon: "◇",
     title: "Create proof",
+    href: "/app/ppv/proofs",
     detail: "Timestamp a content hash with your wallet authority.",
     state: "Foundation ready",
     className: styles.foundation,
@@ -12,6 +13,7 @@ const actions = [
   {
     icon: "✎",
     title: "Create agreement",
+    href: "/app/ppv/agreements",
     detail: "Create an exact-version bilateral agreement.",
     state: "Foundation ready",
     className: styles.foundation,
@@ -52,16 +54,27 @@ export default function VaultPage() {
       </section>
 
       <section className={styles.actions} aria-label="Vault actions">
-        {actions.map((action) => (
-          <article key={action.title} className={`${styles.action} ${action.className}`}>
-            <span className={styles.actionIcon} aria-hidden="true">{action.icon}</span>
-            <div className={styles.actionText}>
-              <strong>{action.title}</strong>
-              <small>{action.detail}</small>
-            </div>
-            <span className={styles.actionState}>{action.state}</span>
-          </article>
-        ))}
+        {actions.map((action) => {
+          const content = (
+            <>
+              <span className={styles.actionIcon} aria-hidden="true">{action.icon}</span>
+              <div className={styles.actionText}>
+                <strong>{action.title}</strong>
+                <small>{action.detail}</small>
+              </div>
+              <span className={styles.actionState}>{action.state}</span>
+            </>
+          );
+          return "href" in action ? (
+            <Link key={action.title} href={action.href} className={`${styles.action} ${action.className}`}>
+              {content}
+            </Link>
+          ) : (
+            <article key={action.title} className={`${styles.action} ${action.className}`}>
+              {content}
+            </article>
+          );
+        })}
       </section>
 
       <section className={styles.section}>

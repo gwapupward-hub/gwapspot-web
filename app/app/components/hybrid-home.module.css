@@ -16,3 +16,9 @@
 .recent small { color:#bec2b9; }
 .recent > a { display:inline-flex; align-items:center; min-height:44px; text-decoration:underline; }
 @media(max-width:400px){.feature div{width:72%}.feature{background-image:linear-gradient(90deg,#faf2e5 52%,#faf2e5f2 70%,transparent 95%),url('/gwapos/home/studio.webp')}}
+.recent h2,.foundations h2 { margin:0 0 10px; font-size:1rem; font-weight:600; }
+.foundations { margin-top:1.6rem; color:#f7f2e7; }
+.foundations ol { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:0; padding:0; list-style:none; }
+.foundations li { display:grid; gap:4px; padding:14px; border:1px solid #43483e; border-radius:16px; }
+.foundations li strong { color:#13dd13; font-size:1.05rem; }
+.foundations li span { color:#bec2b9; font-size:.9rem; line-height:1.35; }

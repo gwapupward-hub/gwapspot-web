@@ -1,0 +1,103 @@
+/* Operation CLARITY shell refinements. Reuses existing GWAP OS tokens;
+   no new palette. Loaded after the wallet, mobile and navigation styles. */
+
+/* Two-zone menubar: location (brand + screen title) and actions. The former
+   centre status strip was relocated to Wallet and Account. */
+.gwapos-wallet-mode .os-menubar {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.gwapos-wallet-mode .os-menubar-actions {
+  justify-self: end;
+}
+
+/* Account entry: one consistent identity/profile entry point. */
+.gwapos-wallet-mode .os-menubar-actions > a.os-account-entry {
+  gap: 8px;
+  max-width: min(42vw, 240px);
+  min-height: 44px;
+  padding: 0 12px 0 8px;
+  border-radius: 999px;
+  color: #ced8d0;
+  font-size: 12px;
+  font-weight: 700;
+}
+.gwapos-wallet-mode .os-account-entry .os-menubar-avatar {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+}
+.gwapos-wallet-mode .os-account-handle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gwapos-wallet-mode .os-menubar-actions > a.os-account-entry.is-active {
+  border-color: rgba(19, 221, 19, 0.38);
+  color: #f1fff2;
+}
+
+/* Search trigger: legible label, 44px touch target. */
+.gwapos-wallet-mode .os-command-trigger {
+  min-height: 44px;
+  font-size: 12px;
+}
+.gwapos-wallet-mode .os-command-trigger > span[aria-hidden="true"] {
+  font-size: 16px;
+}
+
+/* Screen title in the brand block must be readable (was 7px). */
+.gwapos-wallet-mode .os-menubar-brand small {
+  color: #9aa39c;
+  font-size: 11px;
+}
+
+/* Visible keyboard focus for every shell control. */
+.gwapos-wallet-mode .os-menubar a:focus-visible,
+.gwapos-wallet-mode .os-menubar button:focus-visible,
+.gwapos-wallet-mode .gwapos-action-fab button:focus-visible {
+  outline: 2px solid #13dd13;
+  outline-offset: 2px;
+}
+
+/* Four permanent destinations share the dock evenly. */
+.gwapos-wallet-mode .os-dock > a {
+  flex: 1 1 25%;
+}
+.gwapos-wallet-mode .os-dock a > small {
+  font-size: 11px;
+}
+/* Inactive dock labels meet 4.5:1 on the dock surface (was #657168, 3.9:1). */
+.gwapos-wallet-mode .os-dock a:not(.is-active) {
+  color: #8b968e;
+}
+
+/* Hub "Holdings" wrapper reuses the existing portfolio shell. */
+.gwapos-wallet-mode .gwapos-portfolio-shell {
+  margin-top: 4px;
+}
+
+@media (max-width: 520px) {
+  .gwapos-wallet-mode .os-command-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .gwapos-wallet-mode .os-menubar-actions > a.os-account-entry {
+    max-width: 46vw;
+  }
+}
+
+/* Account sign-out: full-size touch target outside the compact menubar. */
+.gwapos-wallet-mode .os-sign-out:not(.is-compact) {
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 13px;
+}
+.gwapos-wallet-mode .os-sign-out:focus-visible {
+  outline: 2px solid #13dd13;
+  outline-offset: 2px;
+}
