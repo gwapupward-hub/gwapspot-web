@@ -111,6 +111,9 @@ test("quick actions and hubs only link to real GWAP OS pages", () => {
     "../components/work-hub-view.tsx",
     "../components/account-hub-view.tsx",
     "../components/dashboard-view.tsx",
+    "../components/score-view.tsx",
+    "../components/identity-wallet-view.tsx",
+    "../vault/page.tsx",
     "../apps/page.tsx",
   ];
   for (const source of sources) {
@@ -133,8 +136,8 @@ test("each hub presents exactly one dominant primary action", () => {
     assert.equal((text.match(/<HubPrimary\b/g) || []).length <= 1, true, source);
   }
   const wallet = readFileSync(new URL("../components/wallet-hub-view.tsx", import.meta.url), "utf8");
-  // Wallet renders exactly one primary link per runtime branch (devnet: Receive, mainnet: Send).
-  assert.equal((wallet.match(/<HubPrimaryLink/g) || []).length, 2);
+  // Wallet marks exactly one primary action per runtime branch (devnet: Receive, mainnet: Send).
+  assert.equal((wallet.match(/data-primary-action/g) || []).length, 2);
   assert.match(wallet, /devnet \?/);
 });
 

@@ -19,6 +19,7 @@ function shortAddress(address: string) {
 export function IdentityWalletView({ suggestedName = "" }: { suggestedName?: string }) {
   const { account, gnsIdentity } = useGwapOs();
   const [copied, setCopied] = useState(false);
+  const [shared, setShared] = useState<"idle" | "copied">("idle");
 
   if (gnsIdentity.status !== "found") return <IdentityView suggestedName={suggestedName} />;
 
@@ -43,33 +44,67 @@ export function IdentityWalletView({ suggestedName = "" }: { suggestedName?: str
     }
   }
 
+  async function shareProfile() {
+    const url = gnsIdentity.profileUrl;
+    if (!url) return;
+    try {
+      if (typeof navigator.share === "function") {
+        await navigator.share({ title: displayName, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setShared("copied");
+      window.setTimeout(() => setShared("idle"), 1600);
+    } catch {
+      setShared("idle");
+    }
+  }
+
   return (
     <div className={styles.page}>
-      <section className={styles.hero}>
-        <p className={styles.eyebrow}>GWAP IDENTITY</p>
-        <div className={styles.identityRow}>
-          <div className={styles.avatar} aria-hidden="true">
-            {gnsIdentity.avatar ? <img src={gnsIdentity.avatar} alt="" /> : (gnsIdentity.name || "G").slice(0, 1).toUpperCase()}
-          </div>
-          <div className={styles.nameBlock}>
-            <h1>{displayName}</h1>
-            <p>{shortAddress(account.verifiedWallet)}</p>
-            <span className={styles.verified}>
-              {registryBacked
-                ? "● Wallet → .gwap resolved"
-                : "◌ Revalidating cached .gwap"}
+      <section className={styles.passportWrap} aria-labelledby="gwap-passport-name">
+        <article className={styles.passport}>
+          <header className={styles.passportTop}>
+            <span className={styles.passportIssuer}>GWAP</span>
+            <span className={registryBacked ? styles.passportSeal : `${styles.passportSeal} ${styles.passportSealPending}`}>
+              {registryBacked ? "Verified owner" : "Revalidating"}
             </span>
+          </header>
+          <div className={styles.passportBody}>
+            <div className={styles.passportPhoto} aria-hidden="true">
+              {gnsIdentity.avatar ? <img src={gnsIdentity.avatar} alt="" /> : (gnsIdentity.name || "G").slice(0, 1).toUpperCase()}
+            </div>
+            <div className={styles.passportName}>
+              <p>Identity</p>
+              <h1 id="gwap-passport-name">{displayName}</h1>
+            </div>
           </div>
-        </div>
+          <dl className={styles.passportFields}>
+            <div><dt>Owner wallet</dt><dd>{shortAddress(account.verifiedWallet)}</dd></div>
+            <div><dt>Resolution</dt><dd>{registryBacked ? "GNS registry" : "Cached"}</dd></div>
+            <div><dt>GwapScore</dt><dd>{scoreLabel}</dd></div>
+            <div><dt>Tier</dt><dd>{gnsIdentity.isGenesis ? "Genesis" : gnsIdentity.tier || "Standard"}</dd></div>
+          </dl>
+          <p className={styles.passportMrz} aria-hidden="true">
+            {`GWAP<<${(gnsIdentity.name || "").toUpperCase()}<<${account.verifiedWallet.slice(0, 10).toUpperCase()}`}
+          </p>
+        </article>
+
         <p className={styles.bio}>
           {gnsIdentity.bio ||
             (registryBacked
               ? "Your .gwap name is resolved from the wallet that authenticated this GwapOS session."
               : "This cached .gwap is display-only until GNS confirms it still belongs to the authenticated wallet.")}
         </p>
+
         <div className={styles.actions}>
           {registryBacked && gnsIdentity.profileUrl ? (
-            <a className={styles.primary} href={gnsIdentity.profileUrl} target="_blank" rel="noreferrer">Open public profile ↗</a>
+            <>
+              <button className={styles.primary} type="button" onClick={shareProfile}>
+                {shared === "copied" ? "Profile link copied" : "Share profile"}
+              </button>
+              <a className={styles.secondary} href={gnsIdentity.profileUrl} target="_blank" rel="noreferrer">Open public profile ↗</a>
+            </>
           ) : registryBacked ? (
             <Link className={styles.primary} href="/app/profile">Complete profile →</Link>
           ) : (
@@ -80,22 +115,13 @@ export function IdentityWalletView({ suggestedName = "" }: { suggestedName?: str
         </div>
       </section>
 
-      <div className={`${styles.grid} ${styles.single}`}>
-        <section className={styles.card}>
-          <header className={styles.cardHeader}>
-            <div><p className={styles.eyebrow}>IDENTITY SNAPSHOT</p><h2>Your GwapOS account</h2></div>
-            <small>GNS source of truth</small>
-          </header>
-          <div className={styles.stats}>
-            <div className={styles.stat}><span>.gwap</span><strong className={styles.green}>{displayName}</strong></div>
-            <div className={styles.stat}><span>GwapScore</span><strong>{scoreLabel}</strong></div>
-            <div className={styles.stat}><span>Identity</span><strong>{registryBacked ? "Resolved" : "Revalidating"}</strong></div>
-            <div className={styles.stat}><span>Tier</span><strong>{gnsIdentity.isGenesis ? "Genesis" : gnsIdentity.tier || "Standard"}</strong></div>
-          </div>
-          <div style={{ marginTop: 14 }}><GwapScoreDisplay result={score} variant="card" /></div>
-        </section>
-
-      </div>
+      <section className={styles.card} style={{ marginTop: 14 }} aria-label="GwapScore">
+        <header className={styles.cardHeader}>
+          <div><p className={styles.eyebrow}>REPUTATION</p><h2>GwapScore</h2></div>
+          <Link className={styles.cardLink} href="/app/score">Open GwapScore →</Link>
+        </header>
+        <GwapScoreDisplay result={score} variant="card" />
+      </section>
 
       <div style={{ marginTop: 14 }}>
         {registryBacked && gnsIdentity.name ? (

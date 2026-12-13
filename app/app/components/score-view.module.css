@@ -1,0 +1,53 @@
+/* GwapScore: personal reputation dashboard (Operation CLARITY Phase II). */
+.page{width:min(100%,960px);margin:0 auto;padding:22px 16px 32px;color:#ecf8ee}
+.header{display:flex;align-items:center;gap:12px}
+.mark{width:40px;height:40px;flex:none}
+.kicker{margin:0;color:#13dd13;font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
+.header h1{margin:2px 0 0;color:#f7fff7;font-size:clamp(30px,8vw,46px);font-weight:600;line-height:1;letter-spacing:-.045em}
+.visuallyHidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.dashboard{display:grid;justify-items:center;gap:6px;margin-top:20px;padding:22px 18px;border:1px solid rgba(19,221,19,.18);border-radius:28px;background:radial-gradient(120% 90% at 50% 0%,rgba(19,221,19,.14),transparent 60%),linear-gradient(180deg,rgba(12,20,14,.9),rgba(3,6,4,.9))}
+.gauge{position:relative;width:min(100%,260px);aspect-ratio:1}
+.gauge svg{display:block;width:100%;height:100%;transform:rotate(135deg)}
+.track,.value{fill:none;stroke-width:14;stroke-linecap:round}
+.track{stroke:rgba(255,255,255,.08)}
+.value{stroke:#13dd13;filter:drop-shadow(0 0 10px rgba(19,221,19,.45));transition:stroke-dasharray .8s ease}
+.readout{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center}
+.readout strong{color:#f7fff7;font-size:clamp(48px,15vw,68px);font-weight:700;line-height:1;letter-spacing:-.05em}
+.readout span{margin-top:6px;color:#a6b2a8;font-size:12px;letter-spacing:.12em;text-transform:uppercase}
+.range{position:absolute;left:14%;right:14%;bottom:6%;display:flex;justify-content:space-between;color:#8b968e;font-size:11px}
+.summary{display:grid;justify-items:center;gap:8px;max-width:520px;text-align:center}
+.tier{display:flex;align-items:baseline;gap:8px;margin:0;color:#f7fff7;font-size:18px;font-weight:700}
+.tier span{color:#a6b2a8;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+.live,.idle{margin:0;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.live{border:1px solid rgba(19,221,19,.35);color:#5cff5c}
+.idle{border:1px solid rgba(255,179,64,.35);color:#ffc46b}
+.message{margin:0;color:#c3cdc5;font-size:13px;line-height:1.55}
+.section{margin-top:22px}
+.section h2{margin:0;color:#f7fff7;font-size:19px;letter-spacing:-.02em}
+.lede{margin:8px 0 0;color:#b4bfb6;font-size:13px;line-height:1.6}
+.layers{display:grid;gap:8px;margin:14px 0 0;padding:0;list-style:none}
+.layers li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:12px;min-height:60px;padding:10px 14px;border:1px solid rgba(255,255,255,.08);border-radius:18px;background:rgba(255,255,255,.03)}
+.layerIndex{color:#13dd13;font-size:13px;font-weight:800}
+.layers strong{display:block;color:#eef7ef;font-size:14px}
+.layers small{display:block;margin-top:3px;color:#a6b2a8;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.layers em{font-size:11px;font-style:normal;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.ok{color:#5cff5c}
+.wait{color:#ffc46b}
+.layerLink{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border:1px solid rgba(19,221,19,.35);border-radius:999px;color:#5cff5c;font-size:12px;font-weight:800;text-decoration:none}
+.paths{display:grid;gap:8px;margin-top:12px}
+.paths a{display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:0 16px;border:1px solid rgba(255,255,255,.08);border-radius:16px;background:rgba(255,255,255,.03);color:#eef7ef;font-size:14px;font-weight:700;text-decoration:none}
+.paths a span{color:#13dd13}
+.layerLink:focus-visible,.paths a:focus-visible,.details summary:focus-visible{outline:2px solid #13dd13;outline-offset:2px}
+.details{margin-top:22px;border:1px solid rgba(255,255,255,.08);border-radius:18px;background:rgba(255,255,255,.02)}
+.details summary{display:flex;align-items:center;min-height:48px;padding:0 16px;color:#d7e1d9;font-size:13px;font-weight:700;cursor:pointer}
+.details dl{display:grid;gap:10px;margin:0;padding:4px 16px 16px}
+.details dt{color:#8b968e;font-size:11px;letter-spacing:.12em;text-transform:uppercase}
+.details dd{margin:3px 0 0;color:#eef7ef;font-size:13px;overflow-wrap:anywhere}
+.panels{display:grid;gap:14px;margin-top:22px}
+@media(min-width:760px){
+  .page{padding:36px 24px 40px}
+  .dashboard{grid-template-columns:280px minmax(0,1fr);justify-items:start;align-items:center;gap:28px;padding:28px 32px}
+  .summary{justify-items:start;text-align:left}
+  .paths{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:reduce){.value{transition:none}}

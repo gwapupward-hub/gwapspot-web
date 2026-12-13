@@ -1,5 +1,7 @@
 "use client";
 
+import "./daily-ideas-magazine.css";
+
 import { usePrivy } from "@privy-io/react-auth";
 import Image from "next/image";
 import Link from "next/link";
@@ -419,25 +421,35 @@ export function DailyIdeasView() {
   const isSaved = (idea: SharedIdea) => savedItems.some((entry) => entry.idea.id === idea.id);
   const hasProject = (idea: SharedIdea) => projects.some((project) => project.ideaId === idea.id);
 
+  const issueDate = new Date();
+
   return (
-    <div className="os-page os-runtime-page daily-ideas-page">
-      <header className="daily-ideas-heading">
-        <div className="daily-ideas-logo">
-          <Image src="/logos/daily-ideas-2-official.webp" alt="Daily Ideas 2.0 logo" width={176} height={176} sizes="(max-width: 700px) 96px, 132px" priority />
+    <div className="os-page os-runtime-page daily-ideas-page is-magazine">
+      <header className="daily-ideas-heading daily-ideas-masthead">
+        <div className="daily-ideas-masthead-bar">
+          <div className="daily-ideas-logo">
+            <Image src="/logos/daily-ideas-2-official.webp" alt="Daily Ideas 2.0 logo" width={176} height={176} sizes="56px" priority />
+          </div>
+          <span className="daily-ideas-edition">Today&apos;s edition</span>
+          <time className="daily-ideas-issue-date" suppressHydrationWarning dateTime={issueDate.toISOString().slice(0, 10)}>
+            {issueDate.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
+          </time>
         </div>
         <div>
-          <span className="os-terminal-label">~/daily-ideas · SHARED CORE</span>
           <h1>Daily Ideas 2.0</h1>
           <p>Turn inspiration into execution. Discover opportunities, develop ideas, validate them, and turn them into real projects.</p>
         </div>
       </header>
 
-      <div className="daily-ideas-context" aria-label="Daily Ideas workspace context">
-        <span><small>WORKSPACE</small><strong>{owner}</strong></span>
-        <span><small>GWAPSCORE</small><strong>{scoreLabel}</strong></span>
-        <span><small>TELEGRAM</small><strong>{workspace?.linked ? "Connected" : "Optional"}</strong></span>
-        <Link href="/app/identity">Identity settings</Link>
-      </div>
+      <details className="daily-ideas-context-disclosure">
+        <summary>Workspace details</summary>
+        <div className="daily-ideas-context" aria-label="Daily Ideas workspace context">
+          <span><small>WORKSPACE</small><strong>{owner}</strong></span>
+          <span><small>GWAPSCORE</small><strong>{scoreLabel}</strong></span>
+          <span><small>TELEGRAM</small><strong>{workspace?.linked ? "Connected" : "Optional"}</strong></span>
+          <Link href="/app/identity">Identity settings</Link>
+        </div>
+      </details>
 
       <ol className="daily-ideas-lifecycle" aria-label="Daily Ideas project lifecycle">
         {lifecycle.map((step, index) => <li key={step}><span>{String(index + 1).padStart(2, "0")}</span>{step}</li>)}

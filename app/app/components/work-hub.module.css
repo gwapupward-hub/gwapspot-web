@@ -1,0 +1,27 @@
+/* Work: immersive workspace + private digital safe (Operation CLARITY Phase II). */
+.project{overflow:hidden;margin-top:18px;border:1px solid rgba(255,255,255,.09);border-radius:26px;background:#0b0f0c}
+.cover{height:clamp(150px,42vw,240px);background:linear-gradient(180deg,transparent 45%,#0b0f0c 100%),url('/gwapos/home/studio.webp') center 38%/cover no-repeat}
+.projectBody{display:grid;gap:12px;padding:0 16px 16px;margin-top:-28px;position:relative}
+.coverLabel{margin:0;color:#a6b2a8;font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+.projectTitle{margin:0;color:#f7fff7;font-size:clamp(24px,6.6vw,32px);font-weight:600;line-height:1.08;letter-spacing:-.035em}
+.allProjects{justify-self:start;display:inline-flex;align-items:center;gap:6px;min-height:44px;color:#5cff5c;font-size:13px;font-weight:800;text-decoration:none}
+.safe{margin-top:22px;padding:16px;border:1px solid rgba(19,221,19,.16);border-radius:26px;background:repeating-linear-gradient(135deg,rgba(255,255,255,.012) 0 10px,transparent 10px 20px),linear-gradient(180deg,#0a110c,#040705)}
+.safeHeader{display:flex;align-items:center;gap:12px}
+.safeMark{width:36px;height:36px;border-radius:10px;flex:none}
+.safeHeader h2{margin:0;color:#f7fff7;font-size:19px;letter-spacing:-.02em}
+.safeHeader p{margin:3px 0 0;color:#a6b2a8;font-size:12px}
+.docs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 0;padding:0;list-style:none}
+.doc{position:relative;display:grid;align-content:start;gap:6px;min-height:168px;padding:14px;border:1px solid rgba(255,255,255,.1);border-radius:16px 30px 16px 16px;background:linear-gradient(180deg,rgba(250,242,229,.07),rgba(250,242,229,.025));color:#eef7ef;text-decoration:none}
+.doc:after{content:"";position:absolute;top:0;right:0;width:22px;height:22px;border-bottom-left-radius:8px;background:linear-gradient(225deg,#040705 50%,rgba(250,242,229,.16) 50%)}
+.sheet{display:grid;gap:4px;width:44px;margin-bottom:6px}
+.sheet i{display:block;height:3px;border-radius:2px;background:rgba(250,242,229,.28)}
+.sheet i:nth-child(2){width:80%}
+.sheet i:nth-child(3){width:55%}
+.doc strong{font-size:15px}
+.doc small{color:#b4bfb6;font-size:12px;line-height:1.45}
+.doc em{justify-self:start;margin-top:auto;padding:3px 9px;border-radius:999px;font-size:10px;font-style:normal;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.stateTest{border:1px solid rgba(255,179,64,.4);color:#ffc46b}
+.stateOpen{border:1px solid rgba(19,221,19,.38);color:#5cff5c}
+.doc:hover{border-color:rgba(19,221,19,.35)}
+.doc:focus-visible,.allProjects:focus-visible{outline:2px solid #13dd13;outline-offset:2px}
+@media(min-width:760px){.docs{grid-template-columns:repeat(4,minmax(0,1fr))}.projectBody{padding:0 24px 22px}}

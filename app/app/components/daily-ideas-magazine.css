@@ -1,0 +1,74 @@
+/* Daily Ideas 2.0: interactive innovation magazine (Operation CLARITY Phase II).
+   Scoped to .daily-ideas-page.is-magazine; uses the existing GWAP cream
+   (#faf2e5) and green tokens. No behaviour changes. */
+
+.daily-ideas-page.is-magazine { padding-top: 22px; }
+
+.is-magazine .daily-ideas-masthead { display: grid; grid-template-columns: 1fr; gap: 18px; margin-bottom: 18px; padding-bottom: 18px; border-bottom: 1px solid rgba(250,242,229,.18); }
+.is-magazine .daily-ideas-masthead-bar { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 3px double rgba(250,242,229,.22); }
+.is-magazine .daily-ideas-logo { width: 48px; border-radius: 12px; box-shadow: none; }
+.is-magazine .daily-ideas-edition { color: #faf2e5; font-size: 12px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; }
+.is-magazine .daily-ideas-issue-date { margin-left: auto; color: #b9b2a5; font-size: 12px; }
+.is-magazine .daily-ideas-masthead h1 { margin: 0; color: #faf2e5; font-size: clamp(44px, 12vw, 96px); font-weight: 700; line-height: .9; letter-spacing: -.065em; }
+.is-magazine .daily-ideas-masthead p { max-width: 640px; margin: 14px 0 0; color: #cfc8ba; font-size: 15px; line-height: 1.6; }
+
+.daily-ideas-context-disclosure { margin-bottom: 14px; border: 1px solid rgba(255,255,255,.08); border-radius: 16px; }
+.daily-ideas-context-disclosure summary { display: flex; align-items: center; min-height: 44px; padding: 0 14px; color: #c3cdc5; font-size: 12px; font-weight: 700; cursor: pointer; }
+.daily-ideas-context-disclosure .daily-ideas-context { margin: 0; padding: 0 10px 10px; }
+.is-magazine .daily-ideas-context small { color: #8b968e; font-size: 10px; }
+.is-magazine .daily-ideas-context strong { font-size: 12px; }
+
+/* Contents strip: the project lifecycle reads as "in this issue". */
+.is-magazine .daily-ideas-lifecycle { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0; background: none; }
+.is-magazine .daily-ideas-lifecycle li { min-height: 28px; padding: 0; background: none; color: #cfc8ba; font-size: 12px; font-weight: 600; }
+.is-magazine .daily-ideas-lifecycle li span { font-size: 11px; }
+
+/* Section tabs as editorial departments. */
+.is-magazine .daily-ideas-tabs { gap: 10px; padding: 0; border: 0; border-bottom: 1px solid rgba(250,242,229,.16); border-radius: 0; background: none; }
+.is-magazine .daily-ideas-tabs button { min-width: 0; padding: 0 6px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: #b4bfb6; font-size: 13px; font-weight: 700; }
+.is-magazine .daily-ideas-tabs button.is-active { border-bottom-color: #13dd13; background: none; color: #faf2e5; }
+.is-magazine .daily-ideas-tabs button span { font-size: 10px; }
+
+.is-magazine .daily-ideas-section-heading { grid-template-columns: 1fr; gap: 8px; padding: 6px 0 4px; border: 0; background: none; }
+.is-magazine .daily-ideas-section-heading span { font-size: 11px; }
+.is-magazine .daily-ideas-section-heading h2 { color: #faf2e5; }
+.is-magazine .daily-ideas-section-heading > p { color: #b4bfb6; font-size: 13px; }
+
+/* The idea itself is the feature article: cream paper, dark ink. */
+.is-magazine .daily-ideas-card { border: 0; border-radius: 24px; background: #faf2e5; color: #151713; box-shadow: 0 24px 60px rgba(0,0,0,.35); }
+.is-magazine .daily-ideas-card-meta span { border-color: rgba(21,23,19,.2); border-radius: 999px; color: #3b3f38; font-size: 11px; font-weight: 700; }
+.is-magazine .daily-ideas-card h2 { color: #151713; font-size: clamp(32px, 8vw, 58px); }
+.is-magazine .daily-ideas-summary { color: #3b3f38; font-size: 16px; line-height: 1.65; }
+.is-magazine .daily-ideas-summary::first-letter { float: left; margin: 4px 8px 0 0; color: #006d32; font-size: 3.1em; font-weight: 800; line-height: .8; }
+.is-magazine .daily-ideas-snapshot { gap: 12px; background: none; }
+.is-magazine .daily-ideas-snapshot > div { min-height: 0; padding: 14px 0 0; border-top: 2px solid #151713; background: none; }
+.is-magazine .daily-ideas-snapshot .is-next { background: none; border-top-color: #006d32; }
+.is-magazine .daily-ideas-snapshot span, .is-magazine .daily-ideas-details section > span { color: #4a4f46; font-size: 11px; }
+.is-magazine .daily-ideas-snapshot .is-next span { color: #006d32; }
+.is-magazine .daily-ideas-snapshot p { color: #262923; font-size: 14px; }
+.is-magazine .daily-ideas-details { border-color: rgba(21,23,19,.16); border-radius: 14px; background: rgba(21,23,19,.03); }
+.is-magazine .daily-ideas-details summary { color: #262923; font-size: 13px; }
+.is-magazine .daily-ideas-detail-grid { border-top-color: rgba(21,23,19,.12); background: rgba(21,23,19,.1); }
+.is-magazine .daily-ideas-details section { background: #faf2e5; }
+.is-magazine .daily-ideas-details p, .is-magazine .daily-ideas-details li { color: #3b3f38; font-size: 13px; }
+.is-magazine .daily-ideas-card-actions button { border-radius: 999px; }
+.is-magazine .daily-ideas-card-actions button:not(.is-quiet) { border-color: #006d32; background: #006d32; color: #fff; }
+.is-magazine .daily-ideas-card-actions button.is-quiet { border-color: rgba(21,23,19,.25); color: #262923; }
+
+/* Saved ideas and projects: numbered story list, not dashboard tiles. */
+.is-magazine .daily-ideas-list { counter-reset: story; gap: 0; }
+.is-magazine .daily-ideas-list article { counter-increment: story; grid-template-columns: 44px minmax(0, 1fr); padding: 18px 0; border: 0; border-bottom: 1px solid rgba(250,242,229,.14); background: none; }
+.is-magazine .daily-ideas-list article::before { content: counter(story, decimal-leading-zero); color: #13dd13; font-size: 20px; font-weight: 800; }
+.is-magazine .daily-ideas-list article > div:last-child { grid-column: 2; }
+.is-magazine .daily-ideas-list span { font-size: 11px; }
+.is-magazine .daily-ideas-list h3 { color: #faf2e5; font-size: 20px; }
+.is-magazine .daily-ideas-list p { color: #b4bfb6; font-size: 13px; }
+.is-magazine .daily-ideas-empty p { color: #b4bfb6; font-size: 13px; }
+
+.is-magazine .daily-ideas-tabs button:focus-visible,
+.daily-ideas-context-disclosure summary:focus-visible { outline: 2px solid #13dd13; outline-offset: 2px; }
+
+@media (max-width: 640px) {
+  .is-magazine .daily-ideas-snapshot { grid-template-columns: 1fr; }
+  .is-magazine .daily-ideas-detail-grid { grid-template-columns: 1fr; }
+}
