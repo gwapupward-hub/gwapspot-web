@@ -55,6 +55,8 @@
   .overview-lookup-copy p { max-width: 650px; }
 }
 
-.hero-utility-recovery { display: flex; gap: 16px; align-items: center; margin-top: 8px; font-size: .9rem; }
+.hero-utility-recovery { flex-wrap: wrap; display: flex; gap: 16px; align-items: center; margin-top: 8px; font-size: .9rem; }
 .hero-utility-recovery button { background: none; border: 0; padding: 8px 0; color: inherit; text-decoration: underline; cursor: pointer; min-height: 44px; }
 .hero-utility-recovery a { padding: 8px 0; min-height: 44px; display: inline-flex; align-items: center; }
+.hero-utility-recovery small { flex-basis: 100%; opacity: .75; }
+.hero-utility-recovery button:disabled { opacity: .6; cursor: not-allowed; }
