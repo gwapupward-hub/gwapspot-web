@@ -54,3 +54,7 @@
   .overview-lookup { grid-template-columns: 1fr; }
   .overview-lookup-copy p { max-width: 650px; }
 }
+
+.hero-utility-recovery { display: flex; gap: 16px; align-items: center; margin-top: 8px; font-size: .9rem; }
+.hero-utility-recovery button { background: none; border: 0; padding: 8px 0; color: inherit; text-decoration: underline; cursor: pointer; min-height: 44px; }
+.hero-utility-recovery a { padding: 8px 0; min-height: 44px; display: inline-flex; align-items: center; }

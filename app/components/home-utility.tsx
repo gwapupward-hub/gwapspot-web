@@ -613,6 +613,14 @@ export function HomeUtility() {
       <div className="hero-utility-feedback" aria-live="polite">
         {status === "loading" ? <p>Querying the GWAP network…</p> : null}
         {status === "error" ? <p className="is-error">{message}</p> : null}
+        {status === "error" && !getValidationMessage(mode, query) ? (
+          <div className="hero-utility-recovery">
+            <button type="button" onClick={() => void runLookup(mode, query)}>
+              Try again
+            </button>{" "}
+            <Link href="/app">Continue in GWAP OS</Link>
+          </div>
+        ) : null}
         {status === "success" && result?.kind === "name" && !result.available ? (
           <NameResultCard
             result={result}
