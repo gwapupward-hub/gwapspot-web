@@ -1,0 +1,117 @@
+{
+  "generatedAt": "2026-12-21T17:33:37.547Z",
+  "base": "https://www.gwapspot.com",
+  "limitMs": 300000,
+  "results": [
+    {
+      "id": "A",
+      "label": "Beginner: discovery → intent → unauthenticated lookup → guided OS entry",
+      "device": "iPhone 14 (Chromium emulation, NOT Safari)",
+      "base": "https://www.gwapspot.com",
+      "totalMs": 38627,
+      "withinLimit": true,
+      "allStepsOk": false,
+      "steps": [
+        {
+          "name": "open home",
+          "ok": true,
+          "ms": 915,
+          "note": ""
+        },
+        {
+          "name": "see intent choices",
+          "ok": true,
+          "ms": 49,
+          "note": ""
+        },
+        {
+          "name": "open home",
+          "ok": true,
+          "ms": 251,
+          "note": ""
+        },
+        {
+          "name": "select lookup type: name",
+          "ok": true,
+          "ms": 1257,
+          "note": ""
+        },
+        {
+          "name": "enter name and run lookup (no signup)",
+          "ok": true,
+          "ms": 116,
+          "note": ""
+        },
+        {
+          "name": "result rendered (not loading/error)",
+          "ok": false,
+          "ms": 52,
+          "note": "degraded: The GNS registry is temporarily unavailable."
+        },
+        {
+          "name": "guided next step toward OS (stop at auth boundary)",
+          "ok": false,
+          "ms": 30003,
+          "note": "locator.click: Timeout 30000ms exceeded."
+        }
+      ],
+      "finalUrl": "https://www.gwapspot.com/",
+      "apiCalls": [
+        "GET /api/changelog/live",
+        "POST /api/csp-report",
+        "GET /api/public/lookup"
+      ],
+      "walletSignatureEvents": 0,
+      "finalText": "02\nSYSTEM\nFREE\nOpen GWAP OS\nStart Here\nEcosystem\nInfrastructure\nRoadmap\nCommunity\nFOR BUILDERS, CREATORS & ENTREPRENEURS\nGrind with\na purpose.\n\nBuild something real. Establish who you are. Prove what you have done. Protect the work when value moves—without needing to become a blockchain expert.\n\nCheck a wallet or .gwap\nChoose my goal\nNO CRYPTO EXPERTISE REQUIRED\nSTART WITH YOUR GOAL\nSOLANA POWERED UNDERNEATH\nGNS\nDIMI\nSCORE\nAI\nGWAP CORE\nECOSYSTEM ONLINE\n01\n\nSTART WITH THE OUTCOME YOU WANT.\n\nYOUR WAY INTO GWAP\nWhat are you\ntrying to do?\n\nYou do not need to know which GWAP product you need. Pick the outcome and we will route you to the right place. Connect a wallet only when the action actually requires it.\n\n5\n5\nSTARTING PATHS\nChoose by outcome\n8\n8\nPRODUCTS\nConnected behind the scenes\n1\n1\nIDENTITY\n.gwap carries forward\n1\n1\nOPERATING LAYER\nGWAP OS connects it all\nYOUR FIRST TRUST CHECK\nSee what can be verified.\n\nLook up a Solana wallet or .gwap name without signing in. See public identity and reputation signals, what is unavailable, and what to do next.\n\nA name, proof, or GwapScore is not a security audit or a guarantee of someone's honesty.\n\nLIVE GWAP UTILITY\nCheck a public identity.\nSolana wallet\n.gwap name\nGWAP name\n→\n\nThe GNS registry is temporarily unavailable.\n\nNo signup required\nPowered by GWAP\n01 / START A BUSINESS OR PROJECT\nBuild something\n\nTurn a rough concept into an executable project with Daily Ideas 2.0 and Idea Lab.\n\nSTART BUILDING\n02 / DEVELOP AN IDEA\nValidate an"
+    },
+    {
+      "id": "B",
+      "label": "Experienced: direct wallet lookup → resolution → OS action boundary",
+      "device": "iPhone 14 (Chromium emulation, NOT Safari)",
+      "base": "https://www.gwapspot.com",
+      "totalMs": 36485,
+      "withinLimit": true,
+      "allStepsOk": false,
+      "steps": [
+        {
+          "name": "open home",
+          "ok": true,
+          "ms": 328,
+          "note": ""
+        },
+        {
+          "name": "select lookup type: wallet",
+          "ok": true,
+          "ms": 127,
+          "note": ""
+        },
+        {
+          "name": "enter wallet and run lookup (no signup)",
+          "ok": true,
+          "ms": 132,
+          "note": ""
+        },
+        {
+          "name": "result rendered (not loading/error)",
+          "ok": false,
+          "ms": 40,
+          "note": "degraded: WALLET CHECKED"
+        },
+        {
+          "name": "relevant OS action reachable (stop at auth boundary)",
+          "ok": false,
+          "ms": 30015,
+          "note": "locator.click: Timeout 30000ms exceeded."
+        }
+      ],
+      "finalUrl": "https://www.gwapspot.com/?lookup=wallet&q=vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg#top",
+      "apiCalls": [
+        "GET /api/changelog/live",
+        "POST /api/csp-report",
+        "GET /api/public/lookup"
+      ],
+      "walletSignatureEvents": 0,
+      "finalText": "01\nINTRO\nFREE\nOpen GWAP OS\nStart Here\nEcosystem\nInfrastructure\nRoadmap\nCommunity\nFOR BUILDERS, CREATORS & ENTREPRENEURS\nGrind with\na purpose.\n\nBuild something real. Establish who you are. Prove what you have done. Protect the work when value moves—without needing to become a blockchain expert.\n\nCheck a wallet or .gwap\nChoose my goal\nNO CRYPTO EXPERTISE REQUIRED\nSTART WITH YOUR GOAL\nSOLANA POWERED UNDERNEATH\nGNS\nDIMI\nSCORE\nAI\nGWAP CORE\nECOSYSTEM ONLINE\n01\n\nSTART WITH THE OUTCOME YOU WANT.\n\nYOUR WAY INTO GWAP\nWhat are you\ntrying to do?\n\nYou do not need to know which GWAP product you need. Pick the outcome and we will route you to the right place. Connect a wallet only when the action actually requires it.\n\n5\n5\nSTARTING PATHS\nChoose by outcome\n8\n8\nPRODUCTS\nConnected behind the scenes\n1\n1\nIDENTITY\n.gwap carries forward\n1\n1\nOPERATING LAYER\nGWAP OS connects it all\nYOUR FIRST TRUST CHECK\nSee what can be verified.\n\nLook up a Solana wallet or .gwap name without signing in. See public identity and reputation signals, what is unavailable, and what to do next.\n\nA name, proof, or GwapScore is not a security audit or a guarantee of someone's honesty.\n\nLIVE GWAP UTILITY\nCheck a public identity.\nSolana wallet\n.gwap name\nSolana wallet address\n→\nWALLET CHECKED\nGNS identity is temporarily unavailable.\n\nvines1…KPTg was checked while GWAP retries the identity lookup. Any unavailable score remains unavailable.\n\nGWAPSCORE\nUnavailable\nTIER\nUnavailable\n\nThe scoring service returned an error (503).\n\nS"
+    }
+  ]
+}
