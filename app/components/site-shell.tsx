@@ -113,6 +113,7 @@ export function SiteFooter() {
         <Link href="/about">About</Link>
         <Link href="/roadmap">Roadmap</Link>
         <Link href="/changelog">Build Log</Link>
+        <Link href="/support">Support</Link>
         <Link href="/contact">Contact</Link>
         <Link href="/privacy">Privacy</Link>
         <Link href="/terms">Terms</Link>

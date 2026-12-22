@@ -1,0 +1,31 @@
+.search { max-width: 720px; margin: 0 auto; display: grid; gap: 20px; }
+.form { display: grid; gap: 8px; }
+.label { color: var(--muted); font-size: 0.85rem; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; }
+.input {
+  flex: 1 1 240px;
+  min-width: 0;
+  padding: 14px 16px;
+  font: inherit;
+  font-size: 16px; /* below 16px, iOS Safari zooms on focus */
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+}
+.input:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  padding: 9px 14px;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.chip:hover, .chip:focus-visible { border-color: var(--green); }
+.answer { padding: 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; line-height: 1.6; }
+.answer h2 { margin: 0 0 8px; font-size: 1.2rem; }
+.answer a { color: var(--green); }
