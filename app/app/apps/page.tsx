@@ -1,131 +1,91 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
+import {
+  HubPage,
+  HubPrimaryLink,
+  HubSection,
+} from "../components/os-hub";
 import { useGwapOs } from "../components/os-provider";
-import styles from "./apps.module.css";
+import styles from "./explore.module.css";
 
-type AppCard = {
-  href: string;
-  name: string;
-  note: string;
-  icon: string;
-  state: string;
-  detail: string;
-  muted?: boolean;
-};
+const products = [
+  { href: "/app/marketplace", logo: "/logos/marketplace.webp", title: "Marketplace", detail: "Identity-aware work, services and collaboration briefs.", state: "requests", muted: false },
+  { href: "/app/vault", logo: "/logos/private-proof-vault.webp", title: "Private Proof Vault", detail: "Prove work and bind exact terms. Learn what it protects today.", state: "Learn", muted: false },
+  { href: "/app/identity", logo: "/logos/gns.webp", title: ".gwap identity", detail: "Your name, ownership and public profile.", state: "Account", muted: false },
+  { href: "/app/score", logo: "/logos/gwapscore.svg", title: "GwapScore", detail: "Reputation people can verify.", state: "Account", muted: false },
+  { href: "/app/browser", logo: "/logos/gwap.svg", title: "GWAP Browser", detail: "Open projects built with GWAP by .gwap address or keyword.", state: "In development", muted: true },
+] as const;
 
-export default function AppsPage() {
-  const { gnsIdentity, state } = useGwapOs();
-
-  const scoreState = gnsIdentity.scoreStatus === "scored" && gnsIdentity.score !== null
-    ? String(gnsIdentity.score)
-    : gnsIdentity.scoreStatus === "unscored"
-      ? "Unscored"
-      : "Unavailable";
-
-  const apps: AppCard[] = [
-    {
-      href: "/app/identity",
-      name: "GNS Identity",
-      note: ".gwap identity, wallet profile and account context",
-      icon: "◎",
-      state: gnsIdentity.fullName || "Wallet only",
-      detail: gnsIdentity.status === "found" ? "Primary identity" : "Claim .gwap",
-    },
-    {
-      href: "/app/score",
-      name: "GwapScore",
-      note: "Reputation and trust signals attached to your identity",
-      icon: "↗",
-      state: scoreState,
-      detail: gnsIdentity.scoreTier || "Score context",
-    },
-    {
-      href: "/app/ppv",
-      name: "Private Proof Vault",
-      note: "Proofs, exact-version agreements, test escrow and verified activity",
-      icon: "◇",
-      state: "Staged",
-      detail: "Devnet · fail closed",
-    },
-    {
-      href: "/app/ideas",
-      name: "Daily Ideas 2.0",
-      note: "Discover, save, develop, validate, build and launch",
-      icon: "✦",
-      state: `${state.ideas.length} saved`,
-      detail: `${state.ideaProjects.length} projects`,
-    },
-    {
-      href: "/app/marketplace",
-      name: "Marketplace",
-      note: "Identity-aware work, services and ecosystem commerce",
-      icon: "▤",
-      state: `${state.marketplaceIntents.length} requests`,
-      detail: "Workspace",
-    },
-    {
-      href: "/app/trust",
-      name: "Trust Graph",
-      note: "Relationships and identity-aware trust context",
-      icon: "⌘",
-      state: "Explore",
-      detail: "Relationships",
-    },
-    {
-      href: "/app/browser",
-      name: "Gwap Browser",
-      note: "Discover and open projects built with GWAP by exact .gwap address or keyword",
-      icon: "⌕",
-      state: "In development",
-      detail: "Resolve · discover",
-    },
-    {
-      href: "/app/developer",
-      name: "Developer",
-      note: "GWAP integration and developer tools",
-      icon: "{}",
-      state: "Tools",
-      detail: "Integrate",
-      muted: true,
-    },
-  ];
+/**
+ * Explore destination (Operation CLARITY). Same URL as the former
+ * "More / All tools" directory so existing deep links keep working.
+ */
+export default function ExplorePage() {
+  const { state } = useGwapOs();
+  const requests = state.marketplaceIntents.length;
 
   return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <div>
-          <p className={styles.kicker}>Apps</p>
-          <h1>Your GwapOS tools</h1>
-          <p>See useful state before opening a product.</p>
-        </div>
-        <span className={styles.count}>{apps.length} available</span>
+    <HubPage>
+      <header className={styles.masthead}>
+        <p>Explore</p>
+        <h1>Discover GWAP</h1>
       </header>
 
-      <p className={styles.sectionLabel}>Installed in GwapOS</p>
-      <section className={styles.grid} aria-label="GwapOS apps">
-        {apps.map((app) => (
-          <Link
-            className={`${styles.card} ${app.muted ? styles.muted : ""}`}
-            href={app.href}
-            key={app.href}
-          >
-            <span className={styles.icon} aria-hidden="true">{app.icon}</span>
-            <div className={styles.body}>
-              <h2>{app.name}</h2>
-              <p>{app.note}</p>
-            </div>
-            <div className={styles.state}>
-              <strong>{app.state}</strong>
-              <small>{app.detail}</small>
-            </div>
-          </Link>
-        ))}
+      <section className={styles.cover} aria-labelledby="explore-primary-title">
+        <div className={styles.coverText}>
+          <p className={styles.coverKicker}>Cover story · Daily Ideas 2.0</p>
+          <h2 id="explore-primary-title">Find something worth building</h2>
+          <p>Daily Ideas gives you one worthwhile opportunity for today. Save the ones you like and develop one into a project.</p>
+          <HubPrimaryLink href="/app/ideas">Open Daily Ideas</HubPrimaryLink>
+        </div>
+        <Image className={styles.coverArt} src="/logos/daily-ideas-2-official.webp" alt="" width={176} height={176} />
       </section>
 
-      <p className={styles.note}>
-        Apps are part of the operating layer, not external product links. Their cards surface account-aware context where GwapOS already has reliable state.
-      </p>
-    </div>
+      <section className={styles.shelf} aria-labelledby="explore-products-title">
+        <h2 id="explore-products-title">Products</h2>
+        <ul className={styles.rail}>
+          {products.map((product) => (
+            <li key={product.href}>
+              <Link className={product.muted ? `${styles.product} ${styles.productMuted}` : styles.product} href={product.href}>
+                <span className={styles.productArt}>
+                  <Image src={product.logo} alt="" width={56} height={56} />
+                </span>
+                <strong>{product.title}</strong>
+                <small>{product.detail}</small>
+                <em>{product.state === "requests" ? `${requests} ${requests === 1 ? "request" : "requests"}` : product.state}</em>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <HubSection
+        label="Learn"
+        twoColumn
+        items={[
+          { href: "/app/vault", icon: "◇", title: "How the Proof Vault works", detail: "What PPV protects today and what remains gated.", state: "Learn" },
+          { href: "/app/ideas/validate", icon: "?", title: "Validate an idea", detail: "Pressure-test your own idea before you build it.", state: "Start" },
+        ]}
+      />
+
+      <HubSection
+        label="Build with GWAP"
+        items={[
+          { href: "/app/developer", icon: "{}", title: "Developer tools", detail: "GWAP integration, API keys and developer billing.", state: "Tools", muted: true },
+        ]}
+      />
+
+      <HubSection
+        label="Also in your OS"
+        twoColumn
+        items={[
+          { href: "/app/account", icon: "◎", title: "Identity and GwapScore", detail: ".gwap identity, reputation, profile and Trust Graph.", state: "Account", muted: true },
+          { href: "/app/work", icon: "◇", title: "Proofs, agreements and projects", detail: "Your work, proofs, agreements and receipts.", state: "Work", muted: true },
+          { href: "/app/wallet", icon: "◈", title: "Wallet and activity", detail: "Holdings, Send, Receive and activity history.", state: "Wallet", muted: true },
+        ]}
+      />
+    </HubPage>
   );
 }

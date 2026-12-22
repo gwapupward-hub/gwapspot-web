@@ -1,0 +1,24 @@
+.pass { display:grid; align-content:center; justify-items:start; gap:.4rem; padding:clamp(18px,4vw,36px); min-height:134px; border:1px solid #595a53; border-radius:20px; background:linear-gradient(90deg,#181916 25%,#181916da 54%,transparent 79%),url('/gwapos/home/engraving.webp') right center / auto 110% no-repeat,#181916; color:#f8f3e8; }
+.pass small { letter-spacing:.16em; text-transform:uppercase; }
+.pass strong { font-size:clamp(25px,5vw,42px); line-height:1.15; overflow-wrap:anywhere; }
+.pass span { text-decoration:underline; text-underline-offset:4px; }
+.today,.recent { margin-top:1.6rem; color:#f7f2e7; }
+.today time { font-size:1rem; }
+.today h1 { margin:.25em 0; font-size:clamp(48px,10vw,82px); line-height:1; letter-spacing:-.055em; }
+.feature { overflow:hidden; border-radius:20px; background:linear-gradient(90deg,#faf2e5 41%,#faf2e5f2 57%,transparent 80%),url('/gwapos/home/studio.webp') right center / auto 100% no-repeat,#faf2e5; color:#151713; }
+.feature div { width:64%; padding:clamp(16px,3vw,38px); }
+.feature h2 { margin:0; font-size:clamp(24px,4vw,42px); line-height:1.06; letter-spacing:-.04em; overflow-wrap:anywhere; }
+.feature p { line-height:1.45; font-size:1rem; }
+.feature a { display:inline-flex; align-items:center; min-height:44px; padding:8px 16px; border-radius:24px; background:#006d32; color:white; font-weight:650; }
+.recent ul { margin:0 0 12px; padding-left:22px; border-left:1px solid #43483e; list-style:disc; }
+.recent li::marker { color:#13dd13; }
+.recent li a { display:grid; padding:7px 0; gap:2px; }
+.recent small { color:#bec2b9; }
+.recent > a { display:inline-flex; align-items:center; min-height:44px; text-decoration:underline; }
+@media(max-width:400px){.feature div{width:72%}.feature{background-image:linear-gradient(90deg,#faf2e5 52%,#faf2e5f2 70%,transparent 95%),url('/gwapos/home/studio.webp')}}
+.recent h2,.foundations h2 { margin:0 0 10px; font-size:1rem; font-weight:600; }
+.foundations { margin-top:1.6rem; color:#f7f2e7; }
+.foundations ol { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:0; padding:0; list-style:none; }
+.foundations li { display:grid; gap:4px; padding:14px; border:1px solid #43483e; border-radius:16px; }
+.foundations li strong { color:#13dd13; font-size:1.05rem; }
+.foundations li span { color:#bec2b9; font-size:.9rem; line-height:1.35; }

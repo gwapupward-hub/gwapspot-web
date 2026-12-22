@@ -17,6 +17,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/roadmap",
     "/community",
     "/contact",
+    "/support",
   ];
 
   return [

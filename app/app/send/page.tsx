@@ -13,6 +13,7 @@ import { useMemo, useRef, useState } from "react";
 import { useGwapOs } from "../components/os-provider";
 import { recordWalletActivity } from "../lib/wallet-activity";
 import styles from "./send-mode.module.css";
+import { useSensitiveOperation } from "../lib/sensitive-operation";
 
 const LAMPORTS_PER_SOL = BigInt(1_000_000_000);
 const MAINNET_GENESIS_HASH = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
@@ -76,6 +77,7 @@ export default function SendPage() {
   const [status, setStatus] = useState("");
   const [signature, setSignature] = useState("");
   const sendLock = useRef(false);
+  useSensitiveOperation(phase === "signing" || phase === "confirming");
 
   const rpcUrl = process.env.NEXT_PUBLIC_SOLANA_RPC_URL?.trim() || clusterApiUrl("mainnet-beta");
   const connection = useMemo(() => new Connection(rpcUrl, "confirmed"), [rpcUrl]);

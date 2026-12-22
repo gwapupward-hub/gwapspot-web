@@ -15,7 +15,7 @@ export default function GwapOsNotFound() {
             Return home
           </Link>
           <Link className={styles.secondary} href="/app/apps">
-            Open Apps
+            Explore
           </Link>
         </div>
       </section>

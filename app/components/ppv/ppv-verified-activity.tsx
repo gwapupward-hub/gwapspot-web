@@ -24,11 +24,13 @@ export function PpvVerifiedActivity({
   wallet,
   domain,
   title = "Verified Activity",
+  compact = false,
   receiptHref = (id: string) => `/receipt/${id}`,
 }: {
   wallet?: string;
   domain?: string;
   title?: string;
+  compact?: boolean;
   receiptHref?: (receiptId: string) => string;
 }) {
   const normalizedDomain = domain?.trim().toLowerCase().replace(/\.gwap$/, "") || null;
@@ -126,6 +128,24 @@ export function PpvVerifiedActivity({
       cancelled = true;
     };
   }, [normalizedDomain, query, wallet]);
+
+  if (compact) {
+    if (state.status === "loading") return <p role="status">Loading verified activity…</p>;
+    if (state.status === "unavailable") return <p>{state.message}</p>;
+    if (!state.items.length) return <p>No verified activity yet.</p>;
+    return (
+      <ul aria-label="Recent verified activity">
+        {state.items.slice(0, 3).map((item) => (
+          <li key={item.receiptId}>
+            <a href={receiptHref(item.receiptId)}>
+              <strong>{EVENT_TYPE_LABELS[item.eventType]}</strong>
+              <small>{SEAL_STATE_LABELS[item.sealState]} · Devnet{item.disputeOpen ? " · Dispute open" : ""}</small>
+            </a>
+          </li>
+        ))}
+      </ul>
+    );
+  }
 
   return (
     <section className="ppv-activity" aria-label={title}>

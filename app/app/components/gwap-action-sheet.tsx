@@ -19,10 +19,11 @@ const groups = [
     ],
   },
   {
-    label: "Vault",
+    label: "Work",
     actions: [
-      { href: "/app/vault", label: "Proof Workspace", note: "Review PPV proof capabilities and deployment readiness", enabled: true },
-      { href: "/app/vault", label: "Agreement Workspace", note: "Review exact-version agreement capabilities", enabled: true },
+      { href: "/app/ideas/lab", label: "Continue a project", note: "Open your projects and pick up where you left off", enabled: true },
+      { href: "/app/ppv/proofs", label: "Proof Workspace", note: "Create or review wallet-authorized proofs", enabled: true },
+      { href: "/app/ppv/agreements", label: "Agreement Workspace", note: "Create or review exact-version agreements", enabled: true },
       { href: "/app/vault", label: "Create Invoice", note: "Invoice flows remain outside the current PPV foundation", enabled: false },
       { href: "/app/vault", label: "Request Payment", note: "Settlement stays gated until the commerce layer is ready", enabled: false },
     ],
@@ -38,8 +39,8 @@ const groups = [
   {
     label: "Account",
     actions: [
-      { href: "/app/settings", label: "Settings", note: "Preferences, linked accounts, and account controls", enabled: true },
-      { href: "/app/apps", label: "All apps", note: "Identity, reputation, ideas, marketplace, and developer tools", enabled: true },
+      { href: "/app/account", label: "Account", note: "Identity, GwapScore, security, privacy, and sign-out", enabled: true },
+      { href: "/app/apps", label: "Explore", note: "Daily Ideas, marketplace, GWAP Browser, and developer tools", enabled: true },
     ],
   },
 ] as const;

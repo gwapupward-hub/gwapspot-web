@@ -294,11 +294,14 @@ function WalletResultCard({
   );
 }
 
+const RETRY_COOLDOWN_MS = 8_000;
+
 export function HomeUtility() {
   const [mode, setMode] = useState<PublicLookupMode>("wallet");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<LookupStatus>("idle");
   const [message, setMessage] = useState("");
+  const [retryCoolingDown, setRetryCoolingDown] = useState(false);
   const [result, setResult] = useState<LookupResult | null>(null);
   const [shareStatus, setShareStatus] = useState<ShareStatus>("idle");
   const controllerRef = useRef<AbortController | null>(null);
@@ -613,6 +616,26 @@ export function HomeUtility() {
       <div className="hero-utility-feedback" aria-live="polite">
         {status === "loading" ? <p>Querying the GWAP network…</p> : null}
         {status === "error" ? <p className="is-error">{message}</p> : null}
+        {status === "error" && !getValidationMessage(mode, query) ? (
+          <div className="hero-utility-recovery">
+            <button
+              type="button"
+              disabled={retryCoolingDown}
+              onClick={() => {
+                setRetryCoolingDown(true);
+                window.setTimeout(() => setRetryCoolingDown(false), RETRY_COOLDOWN_MS);
+                void runLookup(mode, query);
+              }}
+            >
+              {retryCoolingDown ? "Wait a few seconds to retry" : "Try again"}
+            </button>{" "}
+            <Link href="/app">Continue in GWAP OS</Link>
+            <small>
+              Identity and reputation lookups depend on GWAP services that are
+              unavailable right now. No result is shown until they respond.
+            </small>
+          </div>
+        ) : null}
         {status === "success" && result?.kind === "name" && !result.available ? (
           <NameResultCard
             result={result}

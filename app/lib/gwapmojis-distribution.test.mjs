@@ -88,12 +88,13 @@ test("a missing Telegram URL renders no CTA at all", () => {
   assert.match(experience, /ADD TO TELEGRAM/);
 });
 
-test("homepage and GwapOS share the one canonical destination", () => {
+test("the homepage promotes the one canonical destination; GWAP OS does not", () => {
   assert.match(home, /<GwapMojisPromo surface="public_home"/);
-  assert.match(dashboard, /<GwapMojisPromo surface="gwapos_home"/);
+  // Founder decision (2026-12-13): no GwapMojis promo inside GWAP OS.
+  assert.doesNotMatch(dashboard, /GwapMojisPromo/);
   assert.match(promo, /href=\{`\/gwapmojis\?source=\$\{source\}`\}/);
   assert.match(promo, /public_home: "homepage"/);
-  assert.match(promo, /gwapos_home: "gwapos"/);
+  assert.doesNotMatch(promo, /gwapos_home/);
   // One module, one download implementation: the promo never downloads itself.
   assert.doesNotMatch(promo, /download=/);
   assert.doesNotMatch(promo, /\.zip/);

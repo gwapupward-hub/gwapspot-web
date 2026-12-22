@@ -195,7 +195,7 @@ button { color: inherit; }
 .hero-utility-identity dd { margin: 0; color: #e4eae5; font-size: 10px; font-weight: 800; }
 .gwap-score-display { min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 1px; overflow: hidden; border: 1px solid rgba(255,255,255,.09); border-radius: 10px; background: rgba(255,255,255,.07); }
 .gwap-score-display > span { min-width: 0; display: grid; gap: 3px; padding: 8px 10px; background: rgba(4,8,5,.88); }
-.gwap-score-display small { color: #69736c; font-size: 6px; font-weight: 800; letter-spacing: .12em; }
+.gwap-score-display small { color: #8b968e; font-size: 6px; font-weight: 800; letter-spacing: .12em; }
 .gwap-score-display strong { overflow-wrap: anywhere; color: #e4eae5; font-size: 10px; }
 .gwap-score-display.is-scored > span:first-child strong { color: var(--gwap-green); }
 .gwap-score-display.is-unscored > span:first-child strong { color: #e5c27c; }

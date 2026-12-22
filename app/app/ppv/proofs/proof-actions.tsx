@@ -14,6 +14,7 @@ import {
 } from "../../../lib/ppv/core";
 import { useGwapOs } from "../../components/os-provider";
 import styles from "../ppv.module.css";
+import { useSensitiveOperation } from "../../lib/sensitive-operation";
 
 type Capability = {
   state: "disabled" | "unavailable" | "read_only" | "ready";
@@ -243,6 +244,7 @@ export function PpvProofActions({
   const [proofAddress, setProofAddress] = useState("");
   const [signature, setSignature] = useState("");
   const [state, setState] = useState<UiState>("idle");
+  useSensitiveOperation(state === "signing" || state === "confirming");
   const [verificationState, setVerificationState] =
     useState<VerificationState>("idle");
   const [verificationMessage, setVerificationMessage] = useState(

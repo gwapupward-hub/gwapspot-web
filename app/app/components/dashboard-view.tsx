@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
-import { GwapMojisPromo } from "../../components/gwapmojis-promo";
 import { PpvVerifiedActivity } from "../../components/ppv/ppv-verified-activity";
 import {
   createActivationProgress,
@@ -14,18 +13,17 @@ import {
   type ActivationSignal,
 } from "../../lib/activation-analytics";
 import {
-  GWAP_ENTRY_INTENTS,
   GWAP_ENTRY_INTENT_COOKIE_KEY,
   GWAP_ENTRY_INTENT_STORAGE_KEY,
   type GwapEntryIntent,
 } from "../../lib/entry-intent";
 import { getNextBestAction } from "../../lib/next-best-action";
 import { getProfileCompletion } from "../lib/os-state";
-import { GwapGradientLink } from "./gwap-gradient-button";
+import styles from "./hybrid-home.module.css";
+import { HubDisclosure } from "./os-hub";
 import { useGwapOs } from "./os-provider";
 import { TrustHomeActiveWork } from "./trust-home-active-work";
 import { TrustHomeOpportunityReadiness } from "./trust-home-opportunity-readiness";
-import { WalletPortfolioCard } from "./wallet-portfolio-card";
 
 type TrustFoundationItem = {
   href: string;
@@ -64,9 +62,11 @@ function seedSuggestedActivation(intent: GwapEntryIntent) {
 }
 
 export function DashboardView({
+  today,
   initialIntent,
   initialSignal,
 }: {
+  today: string;
   initialIntent: GwapEntryIntent | null;
   initialSignal: ActivationSignal | null;
 }) {
@@ -79,7 +79,7 @@ export function DashboardView({
     gnsIdentity.name ||
     account.displayName ||
     "GWAP member";
-  const intentConfig = entryIntent ? GWAP_ENTRY_INTENTS[entryIntent] : null;
+
 
   const nextAction = useMemo(
     () =>
@@ -99,15 +99,6 @@ export function DashboardView({
     ],
   );
   const advanceIntent = nextAction.nextIntent;
-
-  const nextActionHeading =
-    nextAction.mode === "advance"
-      ? "Advance from your last milestone"
-      : nextAction.mode === "resume"
-        ? "Resume what is already in motion"
-        : intentConfig
-          ? "Move your goal forward"
-          : "Strengthen what matters next";
 
   const trustFoundation = useMemo<TrustFoundationItem[]>(
     () => [
@@ -156,206 +147,132 @@ export function DashboardView({
     [gnsIdentity, profileCompletion],
   );
 
-  const trustStatus =
-    gnsIdentity.status === "found" && gnsIdentity.scoreStatus === "scored"
-      ? "Trust foundation active"
-      : gnsIdentity.status === "found"
-        ? "Identity active · reputation developing"
-        : "Trust foundation needs setup";
-
-  const goalStatus =
-    initialSignal?.kind === "completed"
-      ? "Milestone complete · next step ready"
-      : initialSignal?.kind === "resumed"
-        ? "Existing progress detected"
-        : intentConfig?.label ?? `${profileCompletion}% profile complete`;
-
   return (
     <div className="gwapos-home">
-      <section className="gwapos-hero-card" aria-labelledby="gwapos-home-title">
-        <div className="gwapos-identity-line">
+      <Link href="/app/identity" className={styles.pass}>
+        <small>GWAP identity</small>
+        <strong>{identity}</strong>
+        <span>View profile →</span>
+      </Link>
+      <section aria-labelledby="today-heading" className={styles.today}>
+        <time dateTime={today}>{new Intl.DateTimeFormat("en-US", {
+          weekday: "long", month: "long", day: "numeric", timeZone: "UTC",
+        }).format(new Date(today))}</time>
+        <h1 id="today-heading">Today</h1>
+        <article className={styles.feature}>
           <div>
-            <p className="gwapos-kicker">GWAP TRUST HOME</p>
-            <h1 id="gwapos-home-title">{identity}</h1>
-            <p>
-              Build credibility, prove progress, and keep the identity, reputation,
-              and verified history people use to decide whether they can trust you.
-            </p>
+            <h2>{nextAction.title}</h2>
+            <p>{nextAction.detail}</p>
+            <Link href={nextAction.href} onClick={advanceIntent ? () => seedSuggestedActivation(advanceIntent) : undefined}>
+              {nextAction.label}
+            </Link>
           </div>
-          <span className="gwapos-status-orb" aria-hidden="true" />
-        </div>
+        </article>
+      </section>
+      {gnsIdentity.status !== "found" ? (
+        <section aria-labelledby="foundations-heading" className={styles.foundations}>
+          <h2 id="foundations-heading">How GWAP works</h2>
+          <ol>
+            <li><strong>Build</strong><span>Turn an idea into a real project.</span></li>
+            <li><strong>Establish</strong><span>Claim a .gwap identity people can recognize.</span></li>
+            <li><strong>Prove</strong><span>Record completed work as verifiable proof.</span></li>
+            <li><strong>Protect</strong><span>Keep agreements and receipts with your wallet authority.</span></li>
+          </ol>
+        </section>
+      ) : null}
 
-        <div className="gwapos-balance-line">
-          <div>
-            <small>TRUST STATUS</small>
-            <p>{trustStatus}</p>
-          </div>
-          <small>{goalStatus}</small>
-        </div>
-
-        <div className="gwapos-wallet-actions" aria-label="Trust actions">
-          <Link className="gwapos-glass-action" href="/app/trust">
-            Trust Graph
-          </Link>
-          <Link className="gwapos-glass-action" href="/app/identity">
-            Identity
-          </Link>
-          <Link className="gwapos-glass-action" href="/app/score">
-            Reputation
-          </Link>
-        </div>
+      <section aria-labelledby="continue-heading" className={styles.recent}>
+        <h2 id="continue-heading">Continue where you left off</h2>
+        <TrustHomeActiveWork key={account.verifiedWallet} />
       </section>
 
-      <div className="gwapos-home-grid">
-        <div>
-          <section className="gwapos-section" aria-labelledby="trust-foundation-title">
-            <div className="gwapos-section-head">
-              <div>
-                <p className="gwapos-kicker">Your Trust Foundation</p>
-                <h2 id="trust-foundation-title">What people can learn about you</h2>
-              </div>
-              <Link href="/app/trust">Full Trust Graph →</Link>
-            </div>
-
-            <div className="gwapos-pulse">
-              {trustFoundation.map((item) => (
-                <Link className="gwapos-pulse-row" href={item.href} key={item.title}>
-                  <span aria-hidden="true">{item.icon}</span>
-                  <div>
-                    <p>{item.title}</p>
-                    <small>{item.note}</small>
-                  </div>
-                  <strong>{item.status}</strong>
-                </Link>
-              ))}
-            </div>
-          </section>
-
-          <section className="gwapos-section" aria-labelledby="verified-activity-title">
-            <div className="gwapos-section-head">
-              <div>
-                <p className="gwapos-kicker">Proof, Not Claims</p>
-                <h2 id="verified-activity-title">Your verified activity</h2>
-              </div>
-              <Link href="/app/ppv/activity">Open activity →</Link>
-            </div>
-            <PpvVerifiedActivity
-              wallet={account.verifiedWallet}
-              domain={gnsIdentity.status === "found" ? gnsIdentity.name || undefined : undefined}
-              title="Recent verified activity"
-              receiptHref={(id) => `/app/vault/receipts/${id}`}
-            />
-          </section>
-        </div>
-
-        <div>
-          <section className="gwapos-section" aria-labelledby="next-action-title">
-            <div className="gwapos-section-head">
-              <div>
-                <p className="gwapos-kicker">Next Best Action</p>
-                <h2 id="next-action-title">{nextActionHeading}</h2>
-              </div>
-            </div>
-
-            <article className="gwapos-next-action">
-              <div>
-                <h3>{nextAction.title}</h3>
-                <p>{nextAction.detail}</p>
-              </div>
-              <GwapGradientLink
-                href={nextAction.href}
-                onClick={
-                  advanceIntent
-                    ? () => seedSuggestedActivation(advanceIntent)
-                    : undefined
-                }
-              >
-                {nextAction.label} →
-              </GwapGradientLink>
-            </article>
-          </section>
-
-          <section className="gwapos-section" aria-labelledby="active-work-title">
-            <div className="gwapos-section-head">
-              <div>
-                <p className="gwapos-kicker">Active Work</p>
-                <h2 id="active-work-title">What you are actually building</h2>
-              </div>
-              <Link href="/app/ideas/lab">Open Idea Lab →</Link>
-            </div>
-            <TrustHomeActiveWork key={account.verifiedWallet} />
-          </section>
-
-          <TrustHomeOpportunityReadiness />
-
-          <section className="gwapos-section" aria-labelledby="quick-paths-title">
-            <div className="gwapos-section-head">
-              <div>
-                <p className="gwapos-kicker">Quick Paths</p>
-                <h2 id="quick-paths-title">What do you need right now?</h2>
-              </div>
-            </div>
-
-            <div className="gwapos-pulse">
-              <Link className="gwapos-pulse-row" href="/app/ideas/lab">
-                <span aria-hidden="true">→</span>
-                <div>
-                  <p>Build something</p>
-                  <small>Turn an idea into a real project.</small>
-                </div>
-                <strong>Build</strong>
-              </Link>
-              <Link className="gwapos-pulse-row" href="/app/score">
-                <span aria-hidden="true">↗</span>
-                <div>
-                  <p>Strengthen reputation</p>
-                  <small>Review the signals behind your credibility.</small>
-                </div>
-                <strong>Review</strong>
-              </Link>
-              <Link className="gwapos-pulse-row" href="/app/ppv">
-                <span aria-hidden="true">◇</span>
-                <div>
-                  <p>Protect or prove work</p>
-                  <small>Create proofs, agreements, and inspect verified activity.</small>
-                </div>
-                <strong>Open</strong>
-              </Link>
-              <Link className="gwapos-pulse-row" href="/#overview">
-                <span aria-hidden="true">◎</span>
-                <div>
-                  <p>Choose a different goal</p>
-                  <small>Change what GWAP should help you accomplish next.</small>
-                </div>
-                <strong>Change</strong>
-              </Link>
-              <Link className="gwapos-pulse-row" href="/app/settings">
-                <span aria-hidden="true">⚙</span>
-                <div>
-                  <p>Account settings</p>
-                  <small>Manage account access, linked services, wallet context, and sign-out.</small>
-                </div>
-                <strong>Open</strong>
-              </Link>
-            </div>
-          </section>
-        </div>
-      </div>
-
-      <section className="gwapos-section" aria-labelledby="wallet-context-title">
-        <div className="gwapos-section-head">
-          <div>
-            <p className="gwapos-kicker">Supporting Infrastructure</p>
-            <h2 id="wallet-context-title">Wallet context</h2>
-          </div>
-          <p>Available when you need it</p>
-        </div>
-        <div className="gwapos-portfolio-shell">
-          <WalletPortfolioCard />
-        </div>
+      <section aria-labelledby="recent-heading" className={styles.recent}>
+        <h2 id="recent-heading">Recent activity</h2>
+        <PpvVerifiedActivity compact wallet={account.verifiedWallet}
+          domain={gnsIdentity.status === "found" ? gnsIdentity.name || undefined : undefined}
+          receiptHref={(id) => `/app/vault/receipts/${id}`} />
+        <Link href="/app/ppv/activity">View all verified activity →</Link>
       </section>
 
-      <GwapMojisPromo surface="gwapos_home" variant="compact" />
+      <HubDisclosure summary="More for you" hint="Trust, opportunities, quick paths, wallet">
+        <section className="gwapos-section" aria-labelledby="trust-foundation-title">
+          <div className="gwapos-section-head">
+            <div>
+              <p className="gwapos-kicker">Your Trust Foundation</p>
+              <h2 id="trust-foundation-title">What people can learn about you</h2>
+            </div>
+            <Link href="/app/trust">Full Trust Graph →</Link>
+          </div>
+
+          <div className="gwapos-pulse">
+            {trustFoundation.map((item) => (
+              <Link className="gwapos-pulse-row" href={item.href} key={item.title}>
+                <span aria-hidden="true">{item.icon}</span>
+                <div>
+                  <p>{item.title}</p>
+                  <small>{item.note}</small>
+                </div>
+                <strong>{item.status}</strong>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        <TrustHomeOpportunityReadiness />
+
+        <section className="gwapos-section" aria-labelledby="quick-paths-title">
+          <div className="gwapos-section-head">
+            <div>
+              <p className="gwapos-kicker">Quick Paths</p>
+              <h2 id="quick-paths-title">What do you need right now?</h2>
+            </div>
+          </div>
+
+          <div className="gwapos-pulse">
+            <Link className="gwapos-pulse-row" href="/app/ideas/lab">
+              <span aria-hidden="true">→</span>
+              <div>
+                <p>Build something</p>
+                <small>Turn an idea into a real project.</small>
+              </div>
+              <strong>Build</strong>
+            </Link>
+            <Link className="gwapos-pulse-row" href="/app/score">
+              <span aria-hidden="true">↗</span>
+              <div>
+                <p>Strengthen reputation</p>
+                <small>Review the signals behind your credibility.</small>
+              </div>
+              <strong>Review</strong>
+            </Link>
+            <Link className="gwapos-pulse-row" href="/app/ppv">
+              <span aria-hidden="true">◇</span>
+              <div>
+                <p>Protect or prove work</p>
+                <small>Create proofs, agreements, and inspect verified activity.</small>
+              </div>
+              <strong>Open</strong>
+            </Link>
+            <Link className="gwapos-pulse-row" href="/app/wallet">
+              <span aria-hidden="true">◈</span>
+              <div>
+                <p>Wallet</p>
+                <small>Holdings, Send, Receive and wallet activity.</small>
+              </div>
+              <strong>Open</strong>
+            </Link>
+            <Link className="gwapos-pulse-row" href="/#overview">
+              <span aria-hidden="true">◎</span>
+              <div>
+                <p>Choose a different goal</p>
+                <small>Change what GWAP should help you accomplish next.</small>
+              </div>
+              <strong>Change</strong>
+            </Link>
+          </div>
+        </section>
+      </HubDisclosure>
+
     </div>
   );
 }
