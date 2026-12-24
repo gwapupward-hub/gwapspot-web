@@ -74,6 +74,7 @@ type CommerceInboxItem = {
 type CommerceInboxPayload = {
   items: CommerceInboxItem[];
   pendingIncoming: number;
+  unreadable?: number;
 };
 
 type PreparedTransaction = {
@@ -438,7 +439,9 @@ export function PpvAgreementActions({
       setInboxMessage(
         payload.pendingIncoming > 0
           ? `${payload.pendingIncoming} agreement${payload.pendingIncoming === 1 ? "" : "s"} waiting for your review.`
-          : "No incoming agreements are waiting for your signature.",
+          : payload.unreadable
+            ? `${payload.unreadable} stored agreement${payload.unreadable === 1 ? "" : "s"} could not be opened. The chain record is not affected.`
+            : "No incoming agreements are waiting for your signature.",
       );
     } catch {
       setInboxState("error");

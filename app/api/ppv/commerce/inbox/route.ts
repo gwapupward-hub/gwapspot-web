@@ -10,6 +10,7 @@ import {
   listCommerceInbox,
   pendingIncomingCommerceCount,
   PpvCommerceInboxError,
+  releaseCommerceInboxAgreement,
   syncCommerceInboxAgreement,
 } from "../../../../lib/ppv/commerce-inbox.server";
 import { PpvCommerceRequestError } from "../../../../lib/ppv/commerce.server";
@@ -82,7 +83,9 @@ export async function GET(request: Request) {
   }
 
   try {
-    const items = await listCommerceInbox(identity.verifiedWallet);
+    const { items, unreadable } = await listCommerceInbox(
+      identity.verifiedWallet,
+    );
     auditAuthEvent("ppv.commerce.inbox.read", identity.userId, "success");
     return json({
       items,
@@ -90,6 +93,7 @@ export async function GET(request: Request) {
         identity.verifiedWallet,
         items,
       ),
+      unreadable,
     });
   } catch (error) {
     auditAuthEvent("ppv.commerce.inbox.read", identity.userId, "failed");
@@ -147,6 +151,54 @@ export async function POST(request: Request) {
     return json({ item });
   } catch (error) {
     auditAuthEvent("ppv.commerce.inbox.sync", identity.userId, "failed");
+    return errorResponse(error);
+  }
+}
+
+/** Gives up the caller's own copy. The wallet comes from the session, never the request. */
+export async function DELETE(request: Request) {
+  const auth = await identityForRequest(request);
+  if ("response" in auth) return auth.response;
+  const identity = auth.identity;
+
+  if (!hasValidOrigin(request)) {
+    auditAuthEvent("ppv.commerce.inbox.delete", identity.userId, "rejected");
+    return json({ error: "Invalid origin" }, 403);
+  }
+
+  const rate = await checkRateLimit(
+    `ppv-commerce-inbox-delete:${identity.userId}`,
+    16,
+    60_000,
+  );
+  if (!rate.allowed) {
+    auditAuthEvent("ppv.commerce.inbox.delete", identity.userId, "rejected");
+    return json(
+      { error: "Too many Commerce inbox deletions. Try again shortly." },
+      429,
+      { "Retry-After": String(rate.retryAfter) },
+    );
+  }
+
+  try {
+    const agreementAddress = new URL(request.url).searchParams.get("agreement");
+    if (
+      !agreementAddress ||
+      !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(agreementAddress)
+    ) {
+      throw new PpvCommerceInboxError("INVALID_COMMERCE_INBOX_DELETE", 400);
+    }
+    const outcome = await releaseCommerceInboxAgreement(
+      identity.verifiedWallet,
+      agreementAddress,
+    );
+    auditAuthEvent("ppv.commerce.inbox.delete", identity.userId, "success");
+    // The same answer for "not yours" and "does not exist".
+    return outcome === "absent"
+      ? json({ error: "No such agreement in this inbox." }, 404)
+      : json({ outcome });
+  } catch (error) {
+    auditAuthEvent("ppv.commerce.inbox.delete", identity.userId, "failed");
     return errorResponse(error);
   }
 }

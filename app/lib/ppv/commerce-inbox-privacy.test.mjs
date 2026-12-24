@@ -1,0 +1,701 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import test, { beforeEach } from "node:test";
+import { Keypair } from "@solana/web3.js";
+import { registerNextServerHooks } from "../../../scripts/lib/next-server-hooks.mjs";
+import { world } from "./test-support/inbox-world.mjs";
+
+const here = (path) => fileURLToPath(new URL(path, import.meta.url));
+const double = (name) => new URL(`./test-support/${name}`, import.meta.url).href;
+registerNextServerHooks(
+  new Map([
+    [here("../redis"), double("redis-double.mjs")],
+    [here("../privy-server"), double("privy-double.mjs")],
+    [here("./commerce.server"), double("chain-double.mjs")],
+  ]),
+);
+
+const inbox = await import("./commerce-inbox.server.ts");
+const crypto = await import("./commerce-inbox-crypto.ts");
+const { hashDocumentHexV1 } = await import("../ppv-sdk/canonical.ts");
+const { getPrivateStorageKey } = await import("./test-support/redis-double.mjs");
+const route = await import("../../api/ppv/commerce/inbox/route.ts");
+const account = await import("../../api/account/route.ts");
+
+const CANARY = "CANARY-acquisition-price-4417";
+const key = (id) => `${id}:${randomBytes(32).toString("base64")}`;
+const K1 = key("k1");
+const K2 = key("k2");
+const address = () => Keypair.generate().publicKey.toBase58();
+
+let alice;
+let bob;
+let mallory;
+let logs;
+
+function person(name) {
+  const identity = {
+    userId: `did:privy:${name}`,
+    displayName: name,
+    email: "Wallet account",
+    embeddedWallet: null,
+    verifiedWallet: address(),
+    walletProvider: "external",
+    walletProviderLabel: "Test",
+  };
+  world.identities.set(name, identity);
+  return { name, wallet: identity.verifiedWallet, identity };
+}
+
+beforeEach(() => {
+  world.store.clear();
+  world.identities.clear();
+  world.chain.clear();
+  world.deletedUsers.length = 0;
+  world.fault = null;
+  world.chainDown = false;
+  process.env.PPV_CLUSTER = "devnet";
+  process.env.PPV_COMMERCE_INBOX_ENABLED = "true";
+  process.env.NEXT_PUBLIC_PRIVY_APP_ID = "synthetic-app";
+  process.env.PRIVY_APP_SECRET = "synthetic-secret";
+  process.env.UPSTASH_REDIS_REST_URL = "https://storage.invalid";
+  process.env.UPSTASH_REDIS_REST_TOKEN = "synthetic";
+  process.env.PPV_INBOX_ENCRYPTION_KEYS = K1;
+  delete process.env.PPV_COMMERCE_INBOX_READ_LEGACY;
+  delete process.env.PPV_COMMERCE_INBOX_RETENTION_DAYS;
+  alice = person("alice");
+  bob = person("bob");
+  mallory = person("mallory");
+  logs = [];
+  for (const level of ["log", "info", "warn", "error", "debug"]) {
+    console[level] = (...values) =>
+      logs.push(
+        values
+          .map((value) =>
+            value instanceof Error ? value.stack : JSON.stringify(value),
+          )
+          .join(" "),
+      );
+  }
+});
+
+const signature = (signer, agreement) => ({
+  signer,
+  versionSigned: agreement.version,
+  contentHashSigned: agreement.contentHash,
+  termsHashSigned: agreement.termsHash,
+  signedAt: 1_766_500_000,
+});
+
+async function agreement(a, b, { signedByB = false, label = CANARY } = {}) {
+  const content = JSON.stringify({ title: `Title ${label}`, body: label });
+  const terms = JSON.stringify({ price: label });
+  const record = {
+    agreementAddress: address(),
+    agreementId: randomBytes(32).toString("hex"),
+    partyA: a.wallet,
+    partyB: b.wallet,
+    version: 1,
+    state: signedByB ? "executed" : "pending",
+    sigA: null,
+    sigB: null,
+    contentHash: await hashDocumentHexV1(JSON.parse(content)),
+    termsHash: await hashDocumentHexV1(JSON.parse(terms)),
+    createdAt: 1_766_400_000,
+    expiresAt: 1_769_000_000,
+    executedAt: signedByB ? 1_766_500_000 : 0,
+    cancelledAt: 0,
+  };
+  record.sigA = signature(a.wallet, record);
+  if (signedByB) record.sigB = signature(b.wallet, record);
+  world.chain.set(record.agreementId, record);
+  return { ...record, content, terms };
+}
+
+function call(handler, who, { method = "GET", body, query = "", headers = {} } = {}) {
+  return handler(
+    new Request(`https://app.gwapspot.com/api/ppv/commerce/inbox${query}`, {
+      method,
+      headers: {
+        "x-forwarded-host": "app.gwapspot.com",
+        ...(who ? { authorization: `Bearer ${who.name}` } : {}),
+        ...headers,
+      },
+      body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+    }),
+  );
+}
+const sync = (who, item, extra = {}) =>
+  call(route.POST, who, {
+    method: "POST",
+    body: {
+      partyA: item.partyA,
+      agreementIdHex: item.agreementId,
+      content: item.content,
+      terms: item.terms,
+      ...extra,
+    },
+  });
+const list = async (who) => (await call(route.GET, who)).json();
+const drop = (who, item) =>
+  call(route.DELETE, who, {
+    method: "DELETE",
+    query: `?agreement=${item.agreementAddress}`,
+  });
+const deleteAccount = (who) =>
+  call(account.DELETE, who, { method: "DELETE", body: { confirmation: "DELETE" } });
+
+const envelope = (item) =>
+  getPrivateStorageKey("ppv-commerce-inbox-envelope", item.agreementAddress);
+const index = (who) => getPrivateStorageKey("ppv-commerce-inbox-index", who.wallet);
+const stored = (item) => JSON.parse(world.store.get(envelope(item)).json);
+const overwrite = (item, change) =>
+  world.store.set(envelope(item), {
+    json: JSON.stringify(change(stored(item))),
+    expiresAt: null,
+  });
+const wholeStore = () => [...world.store.values()].map((entry) => entry.json).join("\n");
+const mentions = (text, item) => text.includes(item.agreementAddress);
+
+/** What the version before encryption wrote. */
+async function storeLegacy(item, a, b) {
+  const { agreementId, ...metadata } = item;
+  world.store.set(envelope(item), {
+    json: JSON.stringify({
+      schemaVersion: 1,
+      ...metadata,
+      agreementIdHex: agreementId,
+      title: `Title ${CANARY}`,
+      inboxUpdatedAt: "2026-12-01T00:00:00.000Z",
+    }),
+    expiresAt: null,
+  });
+  for (const who of [a, b]) {
+    const before = world.store.get(index(who));
+    const addresses = before ? JSON.parse(before.json).addresses : [];
+    world.store.set(index(who), {
+      json: JSON.stringify({
+        schemaVersion: 1,
+        addresses: [item.agreementAddress, ...addresses],
+      }),
+      expiresAt: null,
+    });
+  }
+}
+
+test("both parties read the exact text; storage holds none of it", async () => {
+  const item = await agreement(alice, bob);
+  assert.equal((await sync(alice, item)).status, 200);
+  assert.equal(wholeStore().includes(CANARY), false);
+  assert.equal(stored(item).schemaVersion, 2);
+  for (const who of [alice, bob]) {
+    const seen = await list(who);
+    assert.equal(seen.unreadable, 0);
+    assert.equal(seen.items.length, 1);
+    assert.equal(seen.items[0].content, item.content);
+    assert.equal(seen.items[0].terms, item.terms);
+    assert.equal(seen.items[0].title, `Title ${CANARY}`);
+    assert.equal("sealed" in seen.items[0], false);
+    assert.equal("releasedBy" in seen.items[0], false);
+  }
+  assert.equal((await list(bob)).pendingIncoming, 1);
+});
+
+test("the same text is stored differently every time", async () => {
+  const item = await agreement(alice, bob);
+  await sync(alice, item);
+  const first = stored(item).sealed;
+  await sync(alice, item);
+  assert.notEqual(stored(item).sealed.nonce, first.nonce);
+  assert.notEqual(stored(item).sealed.data, first.data);
+});
+
+test("text outside plain ASCII survives", async () => {
+  const item = await agreement(alice, bob, { label: "Vertrag für 東京 💼 \u0000 \u2028" });
+  assert.equal((await sync(alice, item)).status, 200);
+  assert.equal((await list(bob)).items[0].content, item.content);
+});
+
+test("no session, wrong host and foreign origin are refused on every method", async () => {
+  const item = await agreement(alice, bob);
+  await sync(alice, item);
+  for (const [method, handler] of [["GET", route.GET], ["POST", route.POST], ["DELETE", route.DELETE]]) {
+    const body = method === "POST" ? {} : undefined;
+    assert.equal((await call(handler, null, { method, body })).status, 401);
+    assert.equal((await call(handler, { name: "nobody" }, { method, body })).status, 401);
+    assert.equal(
+      (await call(handler, alice, { method, body, headers: { "x-forwarded-host": "www.gwapspot.com" } })).status,
+      403,
+    );
+    if (method !== "GET") {
+      assert.equal(
+        (await call(handler, alice, { method, body, headers: { origin: "https://evil.example" } })).status,
+        403,
+      );
+    }
+  }
+  assert.equal((await list(bob)).items.length, 1);
+});
+
+test("a stranger cannot list, sync or delete, and learns nothing from trying", async () => {
+  const item = await agreement(alice, bob);
+  await sync(alice, item);
+  const before = world.store.get(envelope(item)).json;
+  assert.deepEqual(await list(mallory), { items: [], pendingIncoming: 0, unreadable: 0 });
+
+  const refused = await sync(mallory, item, { authority: alice.wallet, partyB: mallory.wallet });
+  assert.equal(refused.status, 403);
+
+  const existing = await drop(mallory, item);
+  const invented = await drop(mallory, { agreementAddress: address() });
+  assert.equal(existing.status, 404);
+  assert.equal(invented.status, 404);
+  assert.deepEqual(await existing.json(), await invented.json());
+  assert.equal(world.store.get(envelope(item)).json, before);
+});
+
+test("an address planted in a stranger's index shows nothing", async () => {
+  const item = await agreement(alice, bob);
+  await sync(alice, item);
+  world.store.set(index(mallory), {
+    json: JSON.stringify({ schemaVersion: 1, addresses: [item.agreementAddress] }),
+    expiresAt: null,
+  });
+  assert.deepEqual((await list(mallory)).items, []);
+});
+
+test("changing the stored party does not hand the text to another wallet", async () => {
+  const item = await agreement(alice, bob);
+  await sync(alice, item);
+  overwrite(item, (record) => ({ ...record, partyB: mallory.wallet }));
+  world.store.set(index(mallory), world.store.get(index(bob)));
+  const seen = await list(mallory);
+  assert.deepEqual(seen.items, []);
+  assert.equal(seen.unreadable, 1);
+});
+
+test("moving encrypted text between two agreements is detected", async () => {
+  const one = await agreement(alice, bob, { label: "one" });
+  const two = await agreement(alice, bob, { label: "two" });
+  await sync(alice, one);
+  await sync(alice, two);
+  const { sealed } = stored(one);
+  overwrite(two, (record) => ({ ...record, sealed }));
+  const seen = await list(alice);
+  assert.equal(seen.items.length, 1);
+  assert.equal(seen.items[0].agreementAddress, one.agreementAddress);
+  assert.equal(seen.unreadable, 1);
+});
+
+test("every stored field that is shown is protected", async () => {
+  const item = await agreement(alice, bob, { signedByB: true });
+  await sync(alice, item);
+  const good = world.store.get(envelope(item));
+  const flip = (value) => {
+    const bytes = Buffer.from(value, "base64");
+    bytes[0] ^= 1;
+    return bytes.toString("base64");
+  };
+  const changes = {
+    data: (r) => ({ ...r, sealed: { ...r.sealed, data: flip(r.sealed.data) } }),
+    nonce: (r) => ({ ...r, sealed: { ...r.sealed, nonce: flip(r.sealed.nonce) } }),
+    tag: (r) => ({ ...r, sealed: { ...r.sealed, tag: flip(r.sealed.tag) } }),
+    shortTag: (r) => ({
+      ...r,
+      sealed: { ...r.sealed, tag: Buffer.from(r.sealed.tag, "base64").subarray(0, 4).toString("base64") },
+    }),
+    algorithm: (r) => ({ ...r, sealed: { ...r.sealed, algorithm: "none" } }),
+    noSeal: (r) => ({ ...r, sealed: null }),
+    state: (r) => ({ ...r, state: "cancelled" }),
+    version: (r) => ({ ...r, version: 2 }),
+    sigB: (r) => ({ ...r, sigB: null }),
+    signer: (r) => ({ ...r, sigA: { ...r.sigA, signer: mallory.wallet } }),
+    contentHash: (r) => ({ ...r, contentHash: "0".repeat(64) }),
+    termsHash: (r) => ({ ...r, termsHash: "0".repeat(64) }),
+    agreementIdHex: (r) => ({ ...r, agreementIdHex: "0".repeat(64) }),
+    createdAt: (r) => ({ ...r, createdAt: 1 }),
+    expiresAt: (r) => ({ ...r, expiresAt: 1 }),
+    executedAt: (r) => ({ ...r, executedAt: 1 }),
+    cancelledAt: (r) => ({ ...r, cancelledAt: 1 }),
+    inboxUpdatedAt: (r) => ({ ...r, inboxUpdatedAt: "2030-01-01T00:00:00.000Z" }),
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    world.store.set(envelope(item), good);
+    overwrite(item, change);
+    const seen = await list(alice);
+    assert.deepEqual([seen.items.length, seen.unreadable], [0, 1], name);
+  }
+  world.store.set(envelope(item), good);
+  assert.equal((await list(alice)).items.length, 1);
+});
+
+test("a readable record planted in storage is refused unless migration is on", async () => {
+  const item = await agreement(alice, bob);
+  await storeLegacy(item, alice, bob);
+  assert.deepEqual([(await list(alice)).items.length, (await list(alice)).unreadable], [0, 1]);
+  process.env.PPV_COMMERCE_INBOX_READ_LEGACY = "true";
+  assert.equal((await list(alice)).items[0].content, item.content);
+});
+
+test("without a usable key nothing is written and nothing is shown", async () => {
+  const item = await agreement(alice, bob);
+  const zero = Buffer.alloc(32).toString("base64");
+  const short = randomBytes(16).toString("base64");
+  for (const value of [undefined, "", "k1", "k1:", `k1:${short}`, `k1:${zero}`, `K 1:${zero}`, `${K1},${K1}`, `${K1},`]) {
+    if (value === undefined) delete process.env.PPV_INBOX_ENCRYPTION_KEYS;
+    else process.env.PPV_INBOX_ENCRYPTION_KEYS = value;
+    const response = await sync(alice, item);
+    assert.equal(response.status, 503, String(value));
+    assert.equal((await response.json()).code, "COMMERCE_INBOX_ENCRYPTION_UNAVAILABLE");
+    assert.equal((await call(route.GET, alice)).status, 503);
+    assert.equal(world.store.has(envelope(item)), false);
+    assert.equal(wholeStore().includes(CANARY), false);
+  }
+});
+
+test("another key with the same or a different name does not open a record", async () => {
+  const item = await agreement(alice, bob);
+  await sync(alice, item);
+  for (const keys of [K2, key("k1")]) {
+    process.env.PPV_INBOX_ENCRYPTION_KEYS = keys;
+    const seen = await list(alice);
+    assert.deepEqual([seen.items.length, seen.unreadable], [0, 1]);
+  }
+  process.env.PPV_INBOX_ENCRYPTION_KEYS = K1;
+  assert.equal((await list(alice)).items.length, 1);
+});
+
+test("key rotation: both keys read, records move, then the old key is not needed", async () => {
+  const old = await agreement(alice, bob);
+  await sync(alice, old);
+  process.env.PPV_INBOX_ENCRYPTION_KEYS = `${K2},${K1}`;
+  const fresh = await agreement(alice, bob);
+  await sync(alice, fresh);
+  assert.equal(stored(fresh).sealed.keyId, "k2");
+  assert.equal((await list(alice)).items.length, 2);
+
+  assert.equal(await inbox.migrateCommerceInboxRecord(envelope(old), { apply: false }), "rotate");
+  assert.equal(stored(old).sealed.keyId, "k1");
+  assert.equal(await inbox.migrateCommerceInboxRecord(envelope(old), { apply: true }), "rotate");
+  assert.equal(await inbox.migrateCommerceInboxRecord(envelope(old), { apply: true }), "current");
+
+  process.env.PPV_INBOX_ENCRYPTION_KEYS = K2;
+  const seen = await list(bob);
+  assert.deepEqual([seen.items.length, seen.unreadable], [2, 0]);
+});
+
+test("dropping a key too early hides records, and migration does not touch them", async () => {
+  const item = await agreement(alice, bob);
+  await sync(alice, item);
+  process.env.PPV_INBOX_ENCRYPTION_KEYS = K2;
+  const before = world.store.get(envelope(item)).json;
+  assert.equal(await inbox.migrateCommerceInboxRecord(envelope(item), { apply: true }), "refused");
+  assert.equal(world.store.get(envelope(item)).json, before);
+});
+
+test("migration encrypts, keeps the text, repeats safely, and refuses changed text", async () => {
+  const good = await agreement(alice, bob);
+  const changed = await agreement(alice, bob);
+  await storeLegacy(good, alice, bob);
+  await storeLegacy({ ...changed, content: JSON.stringify({ body: "changed" }) }, alice, bob);
+  assert.equal(await inbox.migrateCommerceInboxRecord(envelope(good), { apply: false }), "encrypt");
+  assert.equal(stored(good).schemaVersion, 1);
+  assert.equal(await inbox.migrateCommerceInboxRecord(envelope(good), { apply: true }), "encrypt");
+  assert.equal(await inbox.migrateCommerceInboxRecord(envelope(good), { apply: true }), "current");
+  assert.equal(JSON.stringify(stored(good)).includes(CANARY), false);
+  assert.equal(await inbox.migrateCommerceInboxRecord(envelope(changed), { apply: true }), "refused");
+  assert.equal(stored(changed).schemaVersion, 1);
+  const seen = await list(bob);
+  assert.equal(seen.items[0].content, good.content);
+  assert.equal(seen.items[0].inboxUpdatedAt, "2026-12-01T00:00:00.000Z");
+});
+
+test("a record under a key that is not its own is refused", async () => {
+  const item = await agreement(alice, bob);
+  await sync(alice, item);
+  const wrong = getPrivateStorageKey("ppv-commerce-inbox-envelope", address());
+  world.store.set(wrong, world.store.get(envelope(item)));
+  assert.equal(await inbox.migrateCommerceInboxRecord(wrong, { apply: true }), "refused");
+});
+
+test("migration makes a record findable again that the old index had dropped", async () => {
+  const item = await agreement(alice, bob);
+  await storeLegacy(item, alice, bob);
+  world.store.delete(index(alice));
+  await inbox.migrateCommerceInboxRecord(envelope(item), { apply: true });
+  assert.equal((await list(alice)).items.length, 1);
+});
+
+test("migration interrupted at every storage step loses nothing and can be finished", async () => {
+  const item = await agreement(alice, bob);
+  let steps = 0;
+  world.fault = () => { steps += 1; };
+  await storeLegacy(item, alice, bob);
+  await inbox.migrateCommerceInboxRecord(envelope(item), { apply: true });
+  const total = steps;
+  assert.ok(total > 5);
+  for (let stop = 1; stop <= total; stop += 1) {
+    world.store.clear();
+    await storeLegacy(item, alice, bob);
+    let count = 0;
+    world.fault = () => { if ((count += 1) === stop) throw new Error("connection lost"); };
+    await inbox.migrateCommerceInboxRecord(envelope(item), { apply: true }).catch(() => {});
+    world.fault = null;
+    // A crashed process leaves its lock until it expires.
+    for (const name of [...world.store.keys()]) if (name.includes("-lock:")) world.store.delete(name);
+    const outcome = await inbox.migrateCommerceInboxRecord(envelope(item), { apply: true });
+    assert.ok(["encrypt", "current"].includes(outcome), `step ${stop}`);
+    assert.equal((await list(alice)).items[0].content, item.content, `step ${stop}`);
+    assert.equal(wholeStore().includes(CANARY), false, `step ${stop}`);
+  }
+});
+
+test("a sync interrupted at any step never leaves text without an owner", async () => {
+  const item = await agreement(alice, bob);
+  for (let stop = 1; stop <= 40; stop += 1) {
+    world.store.clear();
+    let count = 0;
+    world.fault = () => { if ((count += 1) === stop) throw new Error("connection lost"); };
+    await sync(alice, item).catch(() => {});
+    world.fault = null;
+    assert.equal(wholeStore().includes(CANARY), false);
+    if (world.store.has(envelope(item))) {
+      for (const who of [alice, bob]) {
+        assert.ok(mentions(world.store.get(index(who)).json, item), `step ${stop}`);
+      }
+    }
+  }
+});
+
+test("deleting an unsigned agreement: the author's deletion erases it for both", async () => {
+  const item = await agreement(alice, bob);
+  await sync(alice, item);
+  assert.deepEqual(await (await drop(alice, item)).json(), { outcome: "erased" });
+  assert.equal(world.store.has(envelope(item)), false);
+  for (const who of [alice, bob]) {
+    assert.equal(world.store.has(index(who)), false);
+    assert.equal((await list(who)).items.length, 0);
+  }
+});
+
+test("deleting a signed agreement ends the caller's access; the last deletion erases it", async () => {
+  const item = await agreement(alice, bob, { signedByB: true });
+  await sync(alice, item);
+  assert.deepEqual(await (await drop(alice, item)).json(), { outcome: "released" });
+  assert.equal((await list(alice)).items.length, 0);
+  assert.equal((await list(bob)).items.length, 1);
+
+  // A later sync by the other party does not bring it back for Alice.
+  await sync(bob, item);
+  assert.equal((await list(alice)).items.length, 0);
+  // Not even if her index still lists it.
+  world.store.set(index(alice), world.store.get(index(bob)));
+  assert.equal((await list(alice)).items.length, 0);
+
+  assert.deepEqual(await (await drop(bob, item)).json(), { outcome: "erased" });
+  assert.equal(world.store.has(envelope(item)), false);
+});
+
+test("a party that syncs again gets its copy back", async () => {
+  const item = await agreement(alice, bob, { signedByB: true });
+  await sync(alice, item);
+  await drop(alice, item);
+  await sync(alice, item);
+  assert.equal((await list(alice)).items.length, 1);
+});
+
+test("a signature that only the chain knows keeps the signer's copy", async () => {
+  const item = await agreement(alice, bob);
+  await sync(alice, item);
+  world.chain.get(item.agreementId).sigB = signature(bob.wallet, item);
+  assert.deepEqual(await (await drop(alice, item)).json(), { outcome: "released" });
+  assert.equal((await list(bob)).items.length, 1);
+});
+
+test("if the chain cannot be asked, the other party's copy is kept", async () => {
+  const item = await agreement(alice, bob);
+  await sync(alice, item);
+  world.chainDown = true;
+  assert.deepEqual(await (await drop(alice, item)).json(), { outcome: "released" });
+  assert.equal((await list(alice)).items.length, 0);
+  assert.equal((await list(bob)).items.length, 1);
+});
+
+test("account deletion erases texts, across every wallet of the account", async () => {
+  const second = person("alice-second");
+  const mine = await agreement(alice, bob);
+  const other = await agreement(second, bob);
+  const signed = await agreement(alice, bob, { signedByB: true });
+  await sync(alice, mine);
+  await sync(alice, signed);
+  await sync(second, other);
+  alice.identity.embeddedWallet = second.wallet;
+
+  assert.equal((await deleteAccount(alice)).status, 204);
+  assert.equal(world.store.has(envelope(mine)), false);
+  assert.equal(world.store.has(envelope(other)), false);
+  assert.equal(world.store.has(index(alice)), false);
+  assert.equal(world.store.has(index(second)), false);
+  assert.deepEqual(world.deletedUsers, [alice.identity.userId]);
+  const kept = await list(bob);
+  assert.deepEqual(kept.items.map((item) => item.agreementAddress), [signed.agreementAddress]);
+  assert.equal((await list(alice)).items.length, 0);
+
+  assert.equal((await deleteAccount(bob)).status, 204);
+  assert.equal([...world.store.keys()].some((name) => name.includes("ppv-commerce-inbox")), false);
+});
+
+test("account deletion also erases unencrypted records, with the inbox off and no key", async () => {
+  const item = await agreement(alice, bob);
+  await storeLegacy(item, alice, bob);
+  process.env.PPV_COMMERCE_INBOX_ENABLED = "false";
+  delete process.env.PPV_INBOX_ENCRYPTION_KEYS;
+  assert.equal((await deleteAccount(alice)).status, 204);
+  assert.equal(wholeStore().includes(CANARY), false);
+});
+
+test("if storage fails, the account stays and the deletion can be repeated", async () => {
+  const item = await agreement(alice, bob);
+  await sync(alice, item);
+  world.fault = (operation, name) => {
+    if (operation === "del" && name === envelope(item)) throw new Error("connection lost");
+  };
+  assert.equal((await deleteAccount(alice)).status, 500);
+  assert.deepEqual(world.deletedUsers, []);
+  world.fault = null;
+  assert.equal((await deleteAccount(alice)).status, 204);
+  assert.equal(world.store.has(envelope(item)), false);
+  assert.deepEqual(world.deletedUsers, [alice.identity.userId]);
+});
+
+test("a restored backup opens with its key and with no other", async () => {
+  const item = await agreement(alice, bob);
+  await sync(alice, item);
+  const backup = new Map(world.store);
+  assert.equal([...backup.values()].some((entry) => entry.json.includes(CANARY)), false);
+  world.store.clear();
+  assert.equal((await list(alice)).items.length, 0);
+  for (const [name, value] of backup) world.store.set(name, value);
+  assert.equal((await list(alice)).items[0].content, item.content);
+  process.env.PPV_INBOX_ENCRYPTION_KEYS = K2;
+  assert.equal((await list(alice)).items.length, 0);
+  assert.equal((await list(alice)).unreadable, 1);
+});
+
+test("retention: none unless set, then an end date that a rewrite does not extend", async () => {
+  const item = await agreement(alice, bob, { signedByB: true });
+  await sync(alice, item);
+  assert.equal(world.store.get(envelope(item)).expiresAt, null);
+
+  process.env.PPV_COMMERCE_INBOX_RETENTION_DAYS = "30";
+  await sync(alice, item);
+  const days = (world.store.get(envelope(item)).expiresAt - Date.now()) / 86_400_000;
+  assert.ok(days > 29.9 && days <= 30);
+
+  const legacy = await agreement(alice, bob);
+  await storeLegacy(legacy, alice, bob);
+  await inbox.migrateCommerceInboxRecord(envelope(legacy), { apply: true });
+  const left = world.store.get(envelope(legacy)).expiresAt - Date.now();
+  const age = Date.now() - Date.parse("2026-12-01T00:00:00.000Z");
+  assert.ok(Math.abs(left - Math.max(1_000, 30 * 86_400_000 - age)) < 5_000);
+
+  for (const value of ["0", "-1", "ten", "99999"]) {
+    process.env.PPV_COMMERCE_INBOX_RETENTION_DAYS = value;
+    assert.equal((await sync(alice, item)).status, 503);
+  }
+  // A wrong setting closes the inbox but does not block a deletion.
+  assert.deepEqual(await (await drop(alice, item)).json(), { outcome: "released" });
+});
+
+test("a full index refuses a new agreement instead of dropping an old one", async () => {
+  const item = await agreement(alice, bob);
+  const addresses = Array.from({ length: 1_024 }, (_, n) => `synthetic-${n}`);
+  world.store.set(index(bob), { json: JSON.stringify({ schemaVersion: 1, addresses }), expiresAt: null });
+  assert.equal((await sync(alice, item)).status, 409);
+  assert.equal(world.store.has(envelope(item)), false);
+  assert.equal(JSON.parse(world.store.get(index(bob)).json).addresses.length, 1_024);
+});
+
+test("text, keys, wallets and addresses stay out of logs and error answers", async () => {
+  const item = await agreement(alice, bob);
+  const answers = [];
+  const keep = async (response) => answers.push(await response.text());
+  await sync(alice, item);
+  await keep(await call(route.POST, alice, { method: "POST", body: `${CANARY} not json` }));
+  await keep(await sync(alice, item, { content: JSON.stringify({ body: `${CANARY}!` }) }));
+  await keep(await sync(mallory, item));
+  overwrite(item, (record) => ({ ...record, state: "cancelled" }));
+  await list(alice);
+  world.fault = (operation, name) => {
+    if (operation === "set" && name === envelope(item)) {
+      // The hosted Redis client puts the whole command into its error text.
+      throw new Error(`command was: ["set","${name}",${JSON.stringify(item.content)}]`);
+    }
+  };
+  await keep(await sync(alice, item));
+  world.fault = null;
+  delete process.env.PPV_INBOX_ENCRYPTION_KEYS;
+  await keep(await sync(alice, item));
+  await deleteAccount(alice);
+
+  const text = [...logs, ...answers].join("\n");
+  assert.ok(logs.some((line) => line.includes("ppv_commerce_inbox_unreadable")));
+  for (const secret of [CANARY, K1.slice(3), alice.wallet, bob.wallet, item.agreementAddress, alice.identity.userId]) {
+    assert.equal(text.includes(secret), false, secret);
+  }
+});
+
+test("parallel syncs and deletions end in a consistent state", async () => {
+  const items = await Promise.all(Array.from({ length: 6 }, () => agreement(alice, bob, { signedByB: true })));
+  await Promise.all(items.map((item) => inbox.syncCommerceInboxAgreement({
+    authority: alice.wallet, partyA: item.partyA, agreementIdHex: item.agreementId, content: item.content, terms: item.terms,
+  })));
+  assert.equal((await list(alice)).items.length, 6);
+  await Promise.all(items.flatMap((item) => [
+    inbox.releaseCommerceInboxAgreement(alice.wallet, item.agreementAddress),
+    inbox.releaseCommerceInboxAgreement(bob.wallet, item.agreementAddress),
+  ]));
+  assert.equal([...world.store.keys()].some((name) => name.includes("ppv-commerce-inbox")), false);
+});
+
+test("a deletion during the other party's sync is not undone by it", async () => {
+  const item = await agreement(alice, bob, { signedByB: true });
+  await sync(alice, item);
+  let paused = false;
+  world.fault = async (operation, name) => {
+    if (operation === "set" && name === envelope(item) && !paused) {
+      paused = true;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+  };
+  const syncing = sync(bob, item);
+  while (!paused) await new Promise((resolve) => setImmediate(resolve));
+  const deleting = drop(alice, item);
+  assert.equal((await syncing).status, 200);
+  assert.deepEqual(await (await deleting).json(), { outcome: "released" });
+  assert.deepEqual(stored(item).releasedBy, [alice.wallet]);
+  assert.equal((await list(alice)).items.length, 0);
+});
+
+test("deletion is limited per user", async () => {
+  const answers = [];
+  for (let n = 0; n < 17; n += 1) answers.push((await drop(alice, { agreementAddress: address() })).status);
+  assert.deepEqual([answers[15], answers[16]], [404, 429]);
+  assert.equal((await call(route.DELETE, bob, { method: "DELETE", query: "?agreement=../../x" })).status, 400);
+});
+
+test("crypto: a sealed text opens only with its own context", () => {
+  const ring = crypto.readInboxKeyring(K1);
+  const sealed = crypto.sealText(ring, CANARY, "a");
+  assert.equal(crypto.openText(ring, sealed, "a"), CANARY);
+  assert.throws(() => crypto.openText(ring, sealed, "b"), { code: "INTEGRITY_FAILURE", message: "INTEGRITY_FAILURE" });
+  assert.throws(() => crypto.openText(ring, { ...sealed, keyId: "k9" }, "a"), { code: "KEY_UNKNOWN" });
+});
+
+test("the key is never named in a browser variable", async () => {
+  const { readFileSync } = await import("node:fs");
+  const env = readFileSync(here("../../../.env.example"), "utf8");
+  assert.match(env, /^PPV_INBOX_ENCRYPTION_KEYS=$/m);
+  assert.doesNotMatch(env, /NEXT_PUBLIC_[A-Z_]*INBOX/);
+});

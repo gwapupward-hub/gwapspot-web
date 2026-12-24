@@ -9,6 +9,7 @@ import { deleteDailyIdeasDataForGwapAccount } from "../../lib/daily-ideas-accoun
 import { resolveDailyIdeasGwapAccount } from "../../lib/daily-ideas-gwap-account";
 import { deleteGwapAccount } from "../../lib/gwap-account";
 import { clearGnsRegistrationSync } from "../../lib/gns-registration-sync";
+import { purgeCommerceInboxForWallets } from "../../lib/ppv/commerce-inbox.server";
 import {
   clearWalletIdentityCache,
   getAuthenticatedWalletIdentity,
@@ -116,6 +117,12 @@ export async function DELETE(request: Request) {
         // Billing cleanup runs first because an active Stripe subscription must
         // block deletion before any other account data is changed.
         await deleteDeveloperBillingAccount(identity.userId);
+        // Needs the account's wallet list, so it runs before the account goes.
+        await purgeCommerceInboxForWallets([
+          identity.verifiedWallet,
+          ...(identity.embeddedWallet ? [identity.embeddedWallet] : []),
+          ...gwapAccount.wallets.map((wallet) => wallet.address),
+        ]);
         await Promise.all([
           deleteDeveloperApiAccount(identity.userId),
           clearAccountWorkspace(gwapAccount.id),
