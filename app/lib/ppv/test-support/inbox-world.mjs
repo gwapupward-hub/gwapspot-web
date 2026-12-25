@@ -13,4 +13,5 @@ export const world = (globalThis.__ppvInboxWorld ??= {
   /** () => Promise; runs after a chain read, before its answer arrives */
   chainPause: null,
   privyDown: false,
+  deleteUserFails: false,
 });

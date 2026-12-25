@@ -57,6 +57,7 @@ beforeEach(() => {
   world.chainDown = false;
   world.chainPause = null;
   world.privyDown = false;
+  world.deleteUserFails = false;
   process.env.PPV_CLUSTER = "devnet";
   process.env.PPV_COMMERCE_INBOX_ENABLED = "true";
   process.env.NEXT_PUBLIC_PRIVY_APP_ID = "synthetic-app";
@@ -663,7 +664,7 @@ test("parallel syncs and deletions end in a consistent state", async () => {
     inbox.releaseCommerceInboxAgreement(alice.wallet, item.agreementAddress),
     inbox.releaseCommerceInboxAgreement(bob.wallet, item.agreementAddress),
   ]));
-  assert.equal([...world.store.keys()].some((name) => name.includes("ppv-commerce-inbox")), false);
+  assert.deepEqual(leftOver(), []);
 });
 
 test("a deletion during the other party's sync is not undone by it", async () => {
@@ -811,25 +812,15 @@ test("the caller's own sync, paused at any step, leaves nothing after account de
   }
 });
 
-test("after account deletion the other party's sync does not bring the text back to it", async () => {
-  const item = await agreement(alice, bob);
+test("after account deletion nothing is kept for it, also if the other party stores again", async () => {
+  const item = await agreement(alice, bob, { signedByB: true });
   await sync(alice, item);
   await deleteAccount(alice);
   assert.equal((await sync(bob, item)).status, 200);
   assert.deepEqual(stored(item).releasedBy, [alice.wallet]);
-  // Already true of what is written first, should the rest be interrupted.
-  let landed = false;
-  world.fault = () => {
-    if (!world.store.has(envelope(item))) return;
-    landed = true;
-    throw new Error("connection lost");
-  };
-  world.store.delete(envelope(item));
-  await sync(bob, item);
-  world.fault = null;
-  for (const name of [...world.store.keys()]) if (name.includes("-lock:")) world.store.delete(name);
-  assert.equal(landed, true);
-  assert.deepEqual(stored(item).releasedBy, [alice.wallet]);
+  const again = await agreement(alice, bob);
+  assert.equal((await sync(bob, again)).status, 200);
+  assert.equal((await list(alice)).items.length, 0);
   assert.equal((await deleteAccount(bob)).status, 204);
   assert.deepEqual(leftOver(), []);
 });
@@ -957,15 +948,10 @@ test("migration repairs the lists of records that are already encrypted", async 
   assert.equal(await migrate(item, { apply: true }), "current");
   assert.equal((await list(alice)).items.length, 1);
 
-  // Not for a party that gave up its copy or deleted its account.
+  // Not for a party that gave up its copy.
   await drop(alice, item);
-  await deleteAccount(bob);
-  const again = await agreement(alice, bob, { signedByB: true });
-  await storeLegacy(again, alice, bob);
-  world.store.delete(index(bob));
-  assert.equal(await migrate(again, { apply: true }), "encrypt");
-  assert.deepEqual(stored(again).releasedBy, [bob.wallet]);
-  assert.equal(world.store.has(index(bob)), false);
+  assert.equal(await migrate(item, { apply: true }), "current");
+  assert.equal(world.store.has(index(alice)), false);
 });
 
 test("migration never lets an old text expire unasked, and reports it", async () => {
@@ -993,34 +979,124 @@ test("a changed retention period reaches records that are already encrypted", as
   assert.ok(Math.abs(world.store.get(envelope(item)).expiresAt - end) < 5_000);
 });
 
-test("orphaned texts are found and erased; texts someone can reach are kept", async () => {
-  const both = await agreement(alice, bob);
-  const lost = await agreement({ wallet: address() }, { wallet: address() });
-  const left = await agreement(alice, { wallet: address() }, { signedByB: true });
-  const plain = await agreement({ wallet: address() }, { wallet: address() });
-  await sync(alice, both);
-  await sync(alice, left);
-  await drop(alice, left);
-  await storeLegacy(lost, { wallet: lost.partyA }, { wallet: lost.partyB });
-  assert.equal(await migrate(lost, { apply: true }), "encrypt");
-  await storeLegacy(plain, { wallet: plain.partyA }, { wallet: plain.partyB });
+test("access of parties without an account ends; others lose nothing", async () => {
+  const gone = { wallet: address() };
+  const invited = { wallet: address() };
+  const cases = {
+    both: [await agreement(alice, bob), "kept"],
+    waiting: [await agreement(alice, invited), "kept"],
+    lost: [await agreement(gone, invited), "erased"],
+    authorGone: [await agreement(gone, bob), "erased"],
+    signedByBob: [await agreement(gone, bob, { signedByB: true }), "released"],
+    signerGone: [await agreement(alice, gone, { signedByB: true }), "released"],
+    allGone: [await agreement(gone, { wallet: address() }, { signedByB: true }), "erased"],
+  };
+  for (const [item] of Object.values(cases)) {
+    await storeLegacy(item, { wallet: item.partyA }, { wallet: item.partyB });
+  }
+  assert.equal(await migrate(cases.lost[0], { apply: true }), "encrypt");
   // Needs neither the switch nor a key.
   process.env.PPV_COMMERCE_INBOX_ENABLED = "false";
   delete process.env.PPV_INBOX_ENCRYPTION_KEYS;
   const { findWalletOwner } = await import("./test-support/privy-double.mjs");
   const hasAccount = async (wallet) => (await findWalletOwner(wallet)) !== null;
-  const sweep = (item, apply) => inbox.eraseOrphanedCommerceInboxRecord(envelope(item), hasAccount, { apply });
-  assert.equal(await sweep(both, true), "kept");
-  for (const item of [lost, left, plain]) {
-    assert.equal(await sweep(item, false), "orphaned");
-    assert.ok(world.store.has(envelope(item)));
-    assert.equal(await sweep(item, true), "orphaned");
-    assert.equal(await sweep(item, true), "missing");
+  const sweep = (item, apply) => inbox.endAbsentPartiesAccess(envelope(item), hasAccount, { apply });
+  for (const [name, [item, expected]] of Object.entries(cases)) {
+    const before = world.store.get(envelope(item)).json;
+    assert.equal(await sweep(item, false), expected === "kept" ? "kept" : "affected", name);
+    assert.equal(world.store.get(envelope(item)).json, before, name);
+    assert.equal(await sweep(item, true), expected, name);
+    assert.equal(world.store.has(envelope(item)), expected !== "erased", name);
+    assert.equal(await sweep(item, true), expected === "erased" ? "missing" : "kept", name);
   }
   world.privyDown = true;
-  await assert.rejects(sweep(both, true));
-  assert.ok(world.store.has(envelope(both)));
-  assert.equal(leftOver().length, 3);
+  await assert.rejects(sweep(cases.both[0], true));
+  assert.ok(world.store.has(envelope(cases.both[0])));
+});
+
+test("an account deletion undone by a restored backup is repeated by the sweep", async () => {
+  const item = await agreement(alice, bob);
+  await sync(alice, item);
+  const backup = new Map(world.store);
+  await deleteAccount(alice);
+  assert.equal((await list(bob)).items.length, 0);
+  world.store.clear();
+  for (const [name, value] of backup) world.store.set(name, value);
+  assert.equal((await list(bob)).items.length, 1);
+  const { findWalletOwner } = await import("./test-support/privy-double.mjs");
+  assert.equal(await inbox.endAbsentPartiesAccess(envelope(item), async (w) => (await findWalletOwner(w)) !== null, { apply: true }), "erased");
+  assert.equal((await list(bob)).items.length, 0);
+});
+
+test("a failed account deletion does not cost the account later agreements", async () => {
+  const kept = await agreement(bob, alice, { signedByB: true });
+  await sync(bob, kept);
+  world.deleteUserFails = true;
+  assert.equal((await deleteAccount(alice)).status, 500);
+  world.deleteUserFails = false;
+  const later = await agreement(bob, alice, { signedByB: true });
+  assert.equal((await sync(bob, later)).status, 200);
+  assert.deepEqual((await list(alice)).items.map((i) => i.agreementAddress), [later.agreementAddress]);
+  assert.equal((await sync(alice, await agreement(alice, bob))).status, 200);
+  // Alice still counts as a party that keeps what she signed.
+  assert.deepEqual(await (await drop(bob, later)).json(), { outcome: "released" });
+});
+
+test("agreements sent while a wallet had no account are there when it returns", async () => {
+  await deleteAccount(alice);
+  const item = await agreement(bob, alice);
+  assert.equal((await sync(bob, item)).status, 200);
+  alice.identity.userId = "did:privy:alice-again";
+  assert.equal((await list(alice)).pendingIncoming, 1);
+});
+
+test("the mark of a deleted account ends, and is not made for people who never used the inbox", async () => {
+  const mark = getPrivateStorageKey("ppv-commerce-inbox-departed", alice.wallet);
+  await deleteAccount(alice);
+  const days = (world.store.get(mark).expiresAt - Date.now()) / 86_400_000;
+  assert.ok(days > 364 && days <= 365);
+  process.env.PPV_COMMERCE_INBOX_ENABLED = "false";
+  await deleteAccount(bob);
+  assert.equal(world.store.has(mark.replace(/[0-9a-f]{64}$/, "")), false);
+  assert.equal([...world.store.keys()].filter((name) => name.includes("-departed:")).length, 1);
+});
+
+test("a late sync does not replace a newer version or state", async () => {
+  const item = await agreement(alice, bob);
+  const old = { ...world.chain.get(item.agreementId) };
+  for (const newer of [{ version: 2 }, { state: "executed", sigB: signature(bob.wallet, item) }]) {
+    world.store.clear();
+    world.chain.set(item.agreementId, { ...old, ...newer });
+    assert.equal((await sync(bob, item)).status, 200);
+    const before = world.store.get(envelope(item)).json;
+    world.chain.set(item.agreementId, old);
+    const late = await sync(alice, item);
+    assert.deepEqual([late.status, (await late.json()).code], [409, "COMMERCE_INBOX_STALE"]);
+    assert.equal(world.store.get(envelope(item)).json, before);
+  }
+});
+
+test("failed tries do not use up the daily number", async () => {
+  const item = await agreement(alice, bob);
+  const args = { userId: alice.identity.userId, authority: alice.wallet, partyA: item.partyA, agreementIdHex: item.agreementId, content: item.content, terms: item.terms };
+  world.fault = (operation, name) => { if (operation === "set" && name === envelope(item)) throw new Error("connection lost"); };
+  for (let n = 0; n < 25; n += 1) {
+    await assert.rejects(inbox.syncCommerceInboxAgreement(args), { message: "connection lost" });
+  }
+  world.fault = null;
+  await inbox.syncCommerceInboxAgreement(args);
+  assert.equal((await list(bob)).items.length, 1);
+});
+
+test("a record the chain does not confirm can be erased, one by one", async () => {
+  const item = await agreement(alice, bob);
+  await storeLegacy(item, alice, bob);
+  world.chain.delete(item.agreementId);
+  process.env.PPV_COMMERCE_INBOX_RETENTION_DAYS = "10";
+  assert.deepEqual(await inbox.migrateCommerceInboxRecord(envelope(item), { apply: false, eraseUnverified: true }), { outcome: "unverified", overdue: true });
+  assert.ok(world.store.has(envelope(item)));
+  await migrate(item, { apply: true, eraseUnverified: true });
+  assert.deepEqual(leftOver(), []);
 });
 
 test("one sender cannot fill another wallet's inbox in a day", async () => {
@@ -1029,7 +1105,11 @@ test("one sender cannot fill another wallet's inbox in a day", async () => {
     const item = await agreement(mallory, bob);
     const args = { userId: mallory.identity.userId, authority: mallory.wallet, partyA: item.partyA, agreementIdHex: item.agreementId, content: item.content, terms: item.terms };
     last = await inbox.syncCommerceInboxAgreement(args).then(() => args, (error) => error);
-    if (n === 0) await inbox.syncCommerceInboxAgreement(args); // storing again does not count
+    if (n === 0) {
+      // Storing it again does not count, on this day or a later one.
+      for (const name of [...world.store.keys()]) if (name.includes("-counted:")) world.store.delete(name);
+      await inbox.syncCommerceInboxAgreement(args);
+    }
   }
   assert.equal(last.code, "COMMERCE_INBOX_SENDER_LIMIT");
   assert.equal((await list(bob)).items.length, 20);

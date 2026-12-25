@@ -35,6 +35,7 @@ const DAY_MS = 86_400_000;
 const PURGE_BATCH = 16;
 // Longer than any request that was under way when an account was deleted.
 const DEPARTURE_WINDOW_MS = 10 * 60_000;
+const DEPARTURE_TTL_SECONDS = 365 * 86_400;
 
 export class PpvCommerceInboxError extends Error {
   readonly code: string;
@@ -474,6 +475,16 @@ function sameVersion(left: DocumentVersion, right: DocumentVersion) {
   );
 }
 
+/** True when `next` was read from the chain before `stored` was. */
+function isOlder(next: InboxMetadata, stored: InboxMetadata) {
+  return (
+    next.version < stored.version ||
+    (next.version === stored.version &&
+      next.state === "pending" &&
+      stored.state !== "pending")
+  );
+}
+
 type FinalizedAgreement = Awaited<ReturnType<typeof readCommerceAgreement>>;
 
 function metadataFromChain(
@@ -518,7 +529,10 @@ async function readFinalized(record: InboxMetadata, authority: string) {
   }
 }
 
-/** The mark an account deletion leaves for each of its wallets: who and when. */
+/**
+ * The mark an account deletion leaves for each of its wallets: who and when.
+ * While it stands nobody can read as that wallet, so no copy is kept for it.
+ */
 async function readDeparture(wallet: string) {
   const value = await getWorkspaceRedis().get<unknown>(departureKey(wallet));
   const match =
@@ -601,32 +615,29 @@ export async function syncCommerceInboxAgreement(input: {
 
   if (!(await isStillHere(input.authority, input.userId))) accountDeleted();
   if (!(await readStoredRecord(item.agreementAddress))) {
-    const recipient = parties.find((party) => party !== input.authority);
-    const rate = await checkDistributedRateLimit(
-      `ppv-commerce-inbox-new:${input.authority}:${recipient}`,
-      MAX_NEW_PER_SENDER_AND_DAY,
-      DAY_MS,
+    await countNewAgreement(
+      item.agreementAddress,
+      input.authority,
+      parties.find((party) => party !== input.authority) ?? input.authority,
     );
-    if (!rate.allowed) {
-      throw new PpvCommerceInboxError(
-        "COMMERCE_INBOX_SENDER_LIMIT",
-        429,
-        "Too many new agreements for this party today.",
-      );
-    }
   }
 
-  let released: readonly string[] = [];
 
   await withInboxLock(agreementLockKey(item.agreementAddress), async () => {
     const stored = await readStoredRecord(item.agreementAddress);
+    if (stored && isOlder(item, stored)) {
+      throw new PpvCommerceInboxError(
+        "COMMERCE_INBOX_STALE",
+        409,
+        "A newer state of this agreement is already stored. Reload and retry.",
+      );
+    }
     // A new version is a new proposal: earlier choices were about other text.
     const before = stored && sameVersion(stored, item) ? stored : null;
-    const departed = await departedParties(parties);
     // Whoever syncs wants a copy again; the other party's choice stands.
-    released = [
-      ...new Set([...releasedParties(before), ...departed]),
-    ].filter((party) => party !== input.authority);
+    const released = releasedParties(before).filter(
+      (party) => party !== input.authority,
+    );
     const writerUnknown =
       before !== null && !Array.isArray(before.syncedBy) && item.version > 1;
     const record = sealRecord(keyring, metadataOf(item), item, {
@@ -659,20 +670,39 @@ export async function syncCommerceInboxAgreement(input: {
   });
 
   // An account deleted while this ran may not have seen what was just written.
-  const departed = await departedParties(parties);
-  for (const party of departed) {
-    if (!released.includes(party)) {
-      await releaseCommerceInboxAgreement(party, item.agreementAddress);
-    }
+  if (await readDeparture(input.authority)) {
+    await releaseCommerceInboxAgreement(input.authority, item.agreementAddress);
+    accountDeleted();
   }
-  if (departed.includes(input.authority)) accountDeleted();
 
   return item;
 }
 
-async function departedParties(parties: readonly string[]) {
-  const departures = await Promise.all(parties.map(readDeparture));
-  return parties.filter((_, position) => departures[position] !== null);
+/** Counts an agreement once, however often storing it is tried. */
+async function countNewAgreement(
+  agreementAddress: string,
+  sender: string,
+  recipient: string,
+) {
+  const redis = getWorkspaceRedis();
+  const counted = getPrivateStorageKey(
+    "ppv-commerce-inbox-counted",
+    `${sender}:${agreementAddress}`,
+  );
+  if (await redis.get<unknown>(counted)) return;
+  const rate = await checkDistributedRateLimit(
+    `ppv-commerce-inbox-new:${sender}:${recipient}`,
+    MAX_NEW_PER_SENDER_AND_DAY,
+    DAY_MS,
+  );
+  if (!rate.allowed) {
+    throw new PpvCommerceInboxError(
+      "COMMERCE_INBOX_SENDER_LIMIT",
+      429,
+      "Too many new agreements for this party today.",
+    );
+  }
+  await redis.set(counted, "counted", { ex: DAY_MS / 1_000 });
 }
 
 export type CommerceInboxListing = Readonly<{
@@ -798,6 +828,7 @@ type ReleaseOutcome = "erased" | "released" | "absent";
  * Ends one wallet's access to a text. The other party keeps its copy when it
  * wrote or signed this version. The stored signature can be behind the chain,
  * so without one the chain is asked; if it cannot answer, the copy is kept.
+ * Nothing is kept for a party whose account was deleted.
  * The caller's own index entry is left to the caller.
  */
 async function releaseCopy(
@@ -826,6 +857,7 @@ async function releaseCopy(
       signed === false && before !== null && sameVersion(before, record);
     const otherKeeps =
       !releasedParties(record).includes(other) &&
+      !(await readDeparture(other)) &&
       (wroteOrSigned(record, other) || !unsigned);
     if (otherKeeps) {
       await redis.set(
@@ -864,9 +896,25 @@ export async function releaseCommerceInboxAgreement(
   return outcome;
 }
 
+/** The account stays after all, because its deletion failed. */
+export async function keepCommerceInboxForWallets(
+  userId: string,
+  wallets: readonly string[],
+) {
+  for (const wallet of new Set(wallets)) {
+    const departure = await readDeparture(wallet);
+    if (departure?.user === userReference(userId)) {
+      await getWorkspaceRedis().deleteIfValue(
+        departureKey(wallet),
+        departure.value,
+      );
+    }
+  }
+}
+
 /**
  * Account deletion. Throws rather than report success while an indexed text is
- * left. Texts no index lists are found by `eraseOrphanedCommerceInboxRecord`.
+ * left. Texts no index lists are found by `endAbsentPartiesAccess`.
  */
 export async function purgeCommerceInboxForWallets(
   userId: string,
@@ -878,9 +926,13 @@ export async function purgeCommerceInboxForWallets(
   const chain: ChainAccess = { down: false };
   // First, so that a sync still under way finds it when it has written.
   const departure = `${userReference(userId)}:${Date.now()}`;
-  await Promise.all(
-    own.map((wallet) => redis.set(departureKey(wallet), departure)),
-  );
+  for (const wallet of own) {
+    // Nothing to mark for someone who never used an inbox that is switched off.
+    if (!enabled() && (await readWalletIndex(wallet)).length === 0) continue;
+    await redis.set(departureKey(wallet), departure, {
+      ex: DEPARTURE_TTL_SECONDS,
+    });
+  }
   for (const wallet of own) {
     for (let pass = 0; ; pass += 1) {
       const addresses = await readWalletIndex(wallet);
@@ -923,6 +975,14 @@ async function readByStorageKey(storageKey: string) {
     : ("refused" as const);
 }
 
+/** Under the agreement's lock. */
+async function eraseRecord(record: StoredInboxRecord) {
+  await getWorkspaceRedis().del(envelopeKey(record.agreementAddress));
+  for (const party of [record.partyA, record.partyB]) {
+    await removeFromWalletIndex(party, [record.agreementAddress]);
+  }
+}
+
 async function documentsMatchHashes(record: LegacyInboxRecord) {
   try {
     const [contentHash, termsHash] = await Promise.all([
@@ -941,14 +1001,15 @@ async function documentsMatchHashes(record: LegacyInboxRecord) {
 /**
  * Brings one stored record to the active key and back into its parties'
  * indexes. An unencrypted record proves nothing about itself, so its facts are
- * taken from the chain; one the chain does not confirm is left alone unless
- * `acceptUnverified` is set. Safe to stop and repeat. `apply: false` reports.
+ * taken from the chain; one the chain does not confirm is left alone until
+ * someone decides about it. Safe to stop and repeat. `apply: false` reports.
  */
 export async function migrateCommerceInboxRecord(
   storageKey: string,
   options: Readonly<{
     apply: boolean;
     acceptUnverified?: boolean;
+    eraseUnverified?: boolean;
     eraseOverdue?: boolean;
   }>,
 ): Promise<InboxMigrationResult> {
@@ -983,6 +1044,8 @@ export async function migrateCommerceInboxRecord(
       throw new PpvCommerceInboxError("COMMERCE_INBOX_BUSY", 409);
     }
 
+    const end = retentionEnd(record.inboxUpdatedAt);
+    const overdue = end !== null && end <= Date.now();
     let metadata: InboxMetadata = metadataOf(record);
     let documents: InboxDocuments;
     let outcome: InboxMigrationOutcome;
@@ -995,19 +1058,20 @@ export async function migrateCommerceInboxRecord(
       outcome =
         record.sealed.keyId === keyring.activeKeyId ? "current" : "rotate";
     } else {
-      if (!confirmed && !options.acceptUnverified) return only("unverified");
+      if (!confirmed && options.apply && options.eraseUnverified) {
+        await eraseRecord(record);
+        return only("unverified");
+      }
+      if (!confirmed && !options.acceptUnverified) {
+        return { outcome: "unverified", overdue };
+      }
       metadata = confirmed ?? metadata;
       documents = record;
       outcome = "encrypt";
     }
 
     const parties = [record.partyA, record.partyB];
-    const released = [
-      ...new Set([
-        ...releasedParties(record),
-        ...(await departedParties(parties)),
-      ]),
-    ];
+    const released = releasedParties(record);
     const holders = parties.filter((party) => !released.includes(party));
     const indexes = await Promise.all(holders.map(readWalletIndex));
     if (
@@ -1017,15 +1081,10 @@ export async function migrateCommerceInboxRecord(
       outcome = "reindex";
     }
 
-    const end = retentionEnd(record.inboxUpdatedAt);
-    const overdue = end !== null && end <= Date.now();
     if (!options.apply) return { outcome, overdue };
 
     if (overdue && options.eraseOverdue) {
-      await redis.del(storageKey);
-      for (const party of parties) {
-        await removeFromWalletIndex(party, [record.agreementAddress]);
-      }
+      await eraseRecord(record);
       return { outcome, overdue };
     }
 
@@ -1037,13 +1096,10 @@ export async function migrateCommerceInboxRecord(
       record.schemaVersion === SEALED_SCHEMA_VERSION &&
       record.sealed.keyId === keyring.activeKeyId
     ) {
-      if (
-        record.retainUntil !== retainUntil ||
-        releasedParties(record).length !== released.length
-      ) {
+      if (record.retainUntil !== retainUntil) {
         await redis.set(
           storageKey,
-          { ...record, releasedBy: released, retainUntil },
+          { ...record, retainUntil },
           expiryAt(retainUntil),
         );
       }
@@ -1061,40 +1117,41 @@ export async function migrateCommerceInboxRecord(
 }
 
 /**
- * Finds a text that nobody can reach: every party either gave up its copy or
- * has no account. This is what remains when an account was deleted by a build
- * that did not clean the inbox, or came back with a restored backup.
+ * Repeats account deletions the inbox did not see: by a build that did not
+ * clean it, or undone by a restored backup. For each party that wrote, stored
+ * or signed the text and has no account, access ends by the usual rule. A party
+ * that did none of that may simply not have joined yet; it is left alone and
+ * keeps no text alive. A wrong `hasAccount` erases texts people still use, so
+ * the caller must make sure it asks the right login provider.
  */
-export async function eraseOrphanedCommerceInboxRecord(
+export async function endAbsentPartiesAccess(
   storageKey: string,
   hasAccount: (wallet: string) => Promise<boolean>,
   options: Readonly<{ apply: boolean }>,
-): Promise<"kept" | "orphaned" | "refused" | "missing"> {
+): Promise<"kept" | "affected" | "released" | "erased" | "refused" | "missing"> {
   const found = await readByStorageKey(storageKey);
   if (typeof found === "string") return found;
-  const parties = [found.partyA, found.partyB];
-  const holders = parties.filter(
-    (party) => !releasedParties(found).includes(party),
-  );
-  for (const party of holders) {
-    if (await hasAccount(party)) return "kept";
-  }
-  if (!options.apply) return "orphaned";
-  return withInboxLock(agreementLockKey(found.agreementAddress), async () => {
-    const record = await readStoredRecord(found.agreementAddress);
-    if (!record) return "missing";
+  const absent: string[] = [];
+  for (const party of [found.partyA, found.partyB]) {
     if (
-      record.inboxUpdatedAt !== found.inboxUpdatedAt ||
-      otherParty(record, found.partyA) !== found.partyB
+      !releasedParties(found).includes(party) &&
+      wroteOrSigned(found, party) &&
+      !(await hasAccount(party))
     ) {
-      return "kept";
+      absent.push(party);
     }
-    await getWorkspaceRedis().del(storageKey);
-    for (const party of parties) {
-      await removeFromWalletIndex(party, [found.agreementAddress]);
-    }
-    return "orphaned";
-  });
+  }
+  if (absent.length === 0) return "kept";
+  if (!options.apply) return "affected";
+  let result: "released" | "erased" = "released";
+  for (const party of absent) {
+    const outcome = await releaseCommerceInboxAgreement(
+      party,
+      found.agreementAddress,
+    );
+    if (outcome === "erased") result = "erased";
+  }
+  return result;
 }
 
 export function pendingIncomingCommerceCount(

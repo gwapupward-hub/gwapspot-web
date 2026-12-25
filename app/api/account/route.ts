@@ -9,7 +9,10 @@ import { deleteDailyIdeasDataForGwapAccount } from "../../lib/daily-ideas-accoun
 import { resolveDailyIdeasGwapAccount } from "../../lib/daily-ideas-gwap-account";
 import { deleteGwapAccount } from "../../lib/gwap-account";
 import { clearGnsRegistrationSync } from "../../lib/gns-registration-sync";
-import { purgeCommerceInboxForWallets } from "../../lib/ppv/commerce-inbox.server";
+import {
+  keepCommerceInboxForWallets,
+  purgeCommerceInboxForWallets,
+} from "../../lib/ppv/commerce-inbox.server";
 import {
   clearWalletIdentityCache,
   findWalletOwner,
@@ -120,6 +123,7 @@ export async function DELETE(request: Request) {
     );
   }
 
+  let inboxWallets: readonly string[] = [];
   try {
     const body = (await request.json()) as { confirmation?: unknown };
     if (body.confirmation !== "DELETE") {
@@ -130,7 +134,7 @@ export async function DELETE(request: Request) {
     // Reconcile any legacy Privy-keyed Daily Ideas state into the canonical
     // GWAP account before deletion so no historical account data is orphaned.
     const gwapAccount = await resolveDailyIdeasGwapAccount(identity);
-    const inboxWallets = await walletsToClear(
+    inboxWallets = await walletsToClear(
       identity.userId,
       gwapAccount.wallets.map((wallet) => wallet.address),
     );
@@ -156,6 +160,9 @@ export async function DELETE(request: Request) {
     auditAuthEvent("account.delete", identity.userId, "success");
     return new NextResponse(null, { status: 204 });
   } catch (error) {
+    await keepCommerceInboxForWallets(identity.userId, inboxWallets).catch(
+      () => {},
+    );
     auditAuthEvent("account.delete", identity.userId, "failed");
     if (
       error instanceof Error &&

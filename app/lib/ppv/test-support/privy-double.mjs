@@ -12,6 +12,7 @@ export async function getAuthenticatedWalletIdentity(request) {
 export const getPrivyServerClient = () => ({
   users: () => ({
     async delete(userId) {
+      if (world.deleteUserFails) throw new Error("login provider unavailable");
       world.deletedUsers.push(userId);
     },
   }),
