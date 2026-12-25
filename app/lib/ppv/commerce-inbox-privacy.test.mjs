@@ -22,11 +22,13 @@ const { hashDocumentHexV1 } = await import("../ppv-sdk/canonical.ts");
 const { getPrivateStorageKey } = await import("./test-support/redis-double.mjs");
 const route = await import("../../api/ppv/commerce/inbox/route.ts");
 const account = await import("../../api/account/route.ts");
+const cleanup = await import("../../api/ppv/commerce/inbox/cleanup/route.ts");
 
 const CANARY = "CANARY-acquisition-price-4417";
 const key = (id) => `${id}:${randomBytes(32).toString("base64")}`;
 const K1 = key("k1");
 const K2 = key("k2");
+const CRON = "synthetic-cron-secret-that-is-long-enough";
 const address = () => Keypair.generate().publicKey.toBase58();
 
 let alice;
@@ -48,7 +50,17 @@ function person(name) {
   return { name, wallet: identity.verifiedWallet, identity };
 }
 
+const realNow = Date.now;
+const MINUTE = 60_000;
+const DAY = 86_400_000;
+/** Moves the clock for the inbox and for the storage double. */
+const wait = (ms) => {
+  const now = Date.now;
+  Date.now = () => now() + ms;
+};
+
 beforeEach(() => {
+  Date.now = realNow;
   world.store.clear();
   world.identities.clear();
   world.chain.clear();
@@ -58,6 +70,7 @@ beforeEach(() => {
   world.chainPause = null;
   world.privyDown = false;
   world.deleteUserFails = false;
+  world.deleteUserLate = null;
   world.beforeDeleteUser = null;
   world.afterDeleteUser = null;
   process.env.PPV_CLUSTER = "devnet";
@@ -68,7 +81,8 @@ beforeEach(() => {
   process.env.UPSTASH_REDIS_REST_TOKEN = "synthetic";
   process.env.PPV_INBOX_ENCRYPTION_KEYS = K1;
   delete process.env.PPV_COMMERCE_INBOX_READ_LEGACY;
-  delete process.env.PPV_COMMERCE_INBOX_RETENTION_DAYS;
+  delete process.env.PPV_COMMERCE_INBOX_CLEANUP;
+  process.env.CRON_SECRET = CRON;
   alice = person("alice");
   bob = person("bob");
   mallory = person("mallory");
@@ -142,8 +156,8 @@ const sync = (who, item, extra = {}) =>
       ...extra,
     },
   });
-const migrate = async (item, options) =>
-  (await inbox.migrateCommerceInboxRecord(envelope(item), options)).outcome;
+const migrate = (item, options) =>
+  inbox.migrateCommerceInboxRecord(envelope(item), options);
 const list = async (who) => (await call(route.GET, who)).json();
 const drop = (who, item) =>
   call(route.DELETE, who, {
@@ -426,7 +440,7 @@ test("a record under a key that is not its own is refused", async () => {
   await sync(alice, item);
   const wrong = getPrivateStorageKey("ppv-commerce-inbox-envelope", address());
   world.store.set(wrong, world.store.get(envelope(item)));
-  assert.equal((await inbox.migrateCommerceInboxRecord(wrong, { apply: true })).outcome, "refused");
+  assert.equal(await inbox.migrateCommerceInboxRecord(wrong, { apply: true }), "refused");
 });
 
 test("migration makes a record findable again that the old index had dropped", async () => {
@@ -591,31 +605,6 @@ test("a restored backup opens with its key and with no other", async () => {
   process.env.PPV_INBOX_ENCRYPTION_KEYS = K2;
   assert.equal((await list(alice)).items.length, 0);
   assert.equal((await list(alice)).unreadable, 1);
-});
-
-test("retention: none unless set, then an end date that a rewrite does not extend", async () => {
-  const item = await agreement(alice, bob, { signedByB: true });
-  await sync(alice, item);
-  assert.equal(world.store.get(envelope(item)).expiresAt, null);
-
-  process.env.PPV_COMMERCE_INBOX_RETENTION_DAYS = "30";
-  await sync(alice, item);
-  const days = (world.store.get(envelope(item)).expiresAt - Date.now()) / 86_400_000;
-  assert.ok(days > 29.9 && days <= 30);
-
-  const legacy = await agreement(alice, bob);
-  await storeLegacy(legacy, alice, bob);
-  await inbox.migrateCommerceInboxRecord(envelope(legacy), { apply: true });
-  const left = world.store.get(envelope(legacy)).expiresAt - Date.now();
-  const age = Date.now() - Date.parse("2026-12-01T00:00:00.000Z");
-  assert.ok(Math.abs(left - Math.max(1_000, 30 * 86_400_000 - age)) < 5_000);
-
-  for (const value of ["0", "-1", "ten", "99999"]) {
-    process.env.PPV_COMMERCE_INBOX_RETENTION_DAYS = value;
-    assert.equal((await sync(alice, item)).status, 503);
-  }
-  // A wrong setting closes the inbox but does not block a deletion.
-  assert.deepEqual(await (await drop(alice, item)).json(), { outcome: "released" });
 });
 
 test("a full index refuses a new agreement instead of dropping an old one", async () => {
@@ -956,31 +945,6 @@ test("migration repairs the lists of records that are already encrypted", async 
   assert.equal(world.store.has(index(alice)), false);
 });
 
-test("migration never lets an old text expire unasked, and reports it", async () => {
-  const old = await agreement(alice, bob);
-  await storeLegacy(old, alice, bob);
-  process.env.PPV_COMMERCE_INBOX_RETENTION_DAYS = "10";
-  assert.deepEqual(await inbox.migrateCommerceInboxRecord(envelope(old), { apply: false }), { outcome: "encrypt", overdue: true });
-  await migrate(old, { apply: true });
-  assert.equal(world.store.get(envelope(old)).expiresAt, null);
-  assert.equal((await list(alice)).items.length, 1);
-  await inbox.migrateCommerceInboxRecord(envelope(old), { apply: true, eraseOverdue: true });
-  assert.deepEqual(leftOver(), []);
-});
-
-test("a changed retention period reaches records that are already encrypted", async () => {
-  const item = await agreement(alice, bob, { signedByB: true });
-  await sync(alice, item);
-  process.env.PPV_COMMERCE_INBOX_RETENTION_DAYS = "30";
-  await migrate(item, { apply: true });
-  const end = world.store.get(envelope(item)).expiresAt;
-  assert.ok(Math.abs(end - Date.now() - 30 * 86_400_000) < 5_000);
-  // Giving up a copy does not move the end date, whatever the setting says now.
-  process.env.PPV_COMMERCE_INBOX_RETENTION_DAYS = "not a number";
-  await drop(alice, item);
-  assert.ok(Math.abs(world.store.get(envelope(item)).expiresAt - end) < 5_000);
-});
-
 test("access of parties without an account ends; others lose nothing", async () => {
   const gone = { wallet: address() };
   const invited = { wallet: address() };
@@ -1038,6 +1002,9 @@ test("a failed account deletion does not cost the account later agreements", asy
   world.deleteUserFails = false;
   const later = await agreement(bob, alice, { signedByB: true });
   assert.equal((await sync(bob, later)).status, 200);
+  // The login provider may still complete the deletion, so it stays closed first.
+  assert.equal((await sync(alice, later)).status, 409);
+  wait(11 * MINUTE);
   assert.deepEqual((await list(alice)).items.map((i) => i.agreementAddress), [later.agreementAddress]);
   assert.equal((await sync(alice, await agreement(alice, bob))).status, 200);
   // Alice still counts as a party that keeps what she signed.
@@ -1089,10 +1056,10 @@ test("a second deletion request cannot reopen the inbox for the first one's acco
   assert.ok(world.store.has(mark));
 });
 
-test("if the account is gone although its deletion reported an error, the inbox stays closed", async () => {
+test("if the account is gone although its deletion reported an error, that is a success", async () => {
   const mark = getPrivateStorageKey("ppv-commerce-inbox-departed", alice.wallet);
   world.afterDeleteUser = () => { throw new Error("connection lost"); };
-  assert.equal((await deleteAccount(alice)).status, 500);
+  assert.equal((await deleteAccount(alice)).status, 204);
   assert.ok(world.store.has(mark));
   assert.equal((await sync(alice, await agreement(alice, bob))).status, 409);
 });
@@ -1100,7 +1067,7 @@ test("if the account is gone although its deletion reported an error, the inbox 
 test("a failed deletion can be repeated at once", async () => {
   world.deleteUserFails = true;
   assert.equal((await deleteAccount(alice)).status, 500);
-  assert.equal([...world.store.keys()].some((name) => /departed|delete-lock/.test(name)), false);
+  assert.equal([...world.store.keys()].some((name) => name.includes("delete-lock")), false);
   world.deleteUserFails = false;
   assert.equal((await deleteAccount(alice)).status, 204);
 });
@@ -1147,8 +1114,7 @@ test("a record the chain does not confirm can be erased, one by one", async () =
   const item = await agreement(alice, bob);
   await storeLegacy(item, alice, bob);
   world.chain.delete(item.agreementId);
-  process.env.PPV_COMMERCE_INBOX_RETENTION_DAYS = "10";
-  assert.deepEqual(await inbox.migrateCommerceInboxRecord(envelope(item), { apply: false, eraseUnverified: true }), { outcome: "unverified", overdue: true });
+  assert.equal(await migrate(item, { apply: false, eraseUnverified: true }), "unverified");
   assert.ok(world.store.has(envelope(item)));
   await migrate(item, { apply: true, eraseUnverified: true });
   assert.deepEqual(leftOver(), []);
@@ -1198,4 +1164,358 @@ test("a full inbox is cleared in few steps", async () => {
   assert.ok(most >= 8 && most <= 16, `parallel ${most}`);
   assert.ok(steps < 200 * 8, `steps ${steps}`);
   assert.ok(items.every((item) => stored(item).releasedBy.includes(bob.wallet)));
+});
+
+test("a deletion that fails before the login provider is asked reopens the inbox at once", async () => {
+  const item = await agreement(alice, bob);
+  await sync(alice, item);
+  world.fault = (operation, name) => {
+    if (operation === "del" && name === envelope(item)) throw new Error("storage lost");
+  };
+  assert.equal((await deleteAccount(alice)).status, 500);
+  world.fault = null;
+  assert.equal((await sync(alice, item)).status, 200);
+});
+
+test("a deletion that completes after it reported an error leaves nothing of a sync under way", async () => {
+  let complete;
+  for (let stop = 1; ; stop += 1) {
+    world.store.clear();
+    world.deletedUsers.length = 0;
+    complete = null;
+    world.deleteUserLate = (done) => { complete = done; };
+    const item = await agreement(alice, bob);
+    let count = 0;
+    let resume;
+    const gate = new Promise((resolve) => { resume = resolve; });
+    let reached;
+    const paused = new Promise((resolve) => { reached = resolve; });
+    let active = true;
+    world.fault = async () => {
+      if (active && (count += 1) === stop) {
+        active = false;
+        reached();
+        await gate;
+      }
+    };
+    const syncing = sync(alice, item);
+    await Promise.race([paused, syncing]);
+    if (active) { assert.ok(stop > 15); break; }
+    // As far as it gets while the sync stands still; it may wait for a lock.
+    const deleting = deleteAccount(alice);
+    await Promise.race([deleting, new Promise((resolve) => setTimeout(resolve, 40))]);
+    resume();
+    await syncing;
+    assert.equal((await deleting).status, 500, `step ${stop}`);
+    if (!complete) await deleteAccount(alice);
+    complete();
+    assert.deepEqual(leftOver(), [], `step ${stop}`);
+  }
+});
+
+test("a session that outlived its account cannot use the inbox after the first minutes", async () => {
+  await deleteAccount(alice);
+  wait(30 * MINUTE);
+  assert.equal((await sync(alice, await agreement(alice, bob))).status, 409);
+  assert.deepEqual(leftOver(), []);
+});
+
+/** A text stored for a deleted account: its sync died before the last check. */
+async function orphan(who, item) {
+  await sync(who, item);
+  const kept = [envelope(item), index(alice), index(bob), index(mallory)].map((name) => [name, world.store.get(name)]);
+  assert.equal((await deleteAccount(who)).status, 204);
+  for (const [name, value] of kept) if (value) world.store.set(name, value);
+}
+const clean = (options = {}) => inbox.cleanUpDeletedAccounts({ apply: true, ...options });
+const counts = (report) => Object.fromEntries(Object.entries(report).filter(([, value]) => value));
+
+test("cleanup erases a text left for a deleted account, once, without key or switch", async () => {
+  const item = await agreement(alice, bob);
+  await orphan(alice, item);
+  process.env.PPV_COMMERCE_INBOX_ENABLED = "false";
+  delete process.env.PPV_INBOX_ENCRYPTION_KEYS;
+  assert.deepEqual(counts(await clean()), { waiting: 1 });
+  assert.equal(leftOver().length, 3);
+  wait(16 * MINUTE);
+  const before = wholeStore();
+  assert.deepEqual(counts(await clean({ apply: false })), { affected: 1 });
+  assert.equal(wholeStore(), before);
+  assert.deepEqual(counts(await clean()), { affected: 1, erased: 1 });
+  assert.deepEqual(leftOver(), []);
+  assert.deepEqual(counts(await clean()), { clean: 1 });
+});
+
+test("cleanup leaves the other party the copy it signed", async () => {
+  const item = await agreement(alice, bob, { signedByB: true });
+  await orphan(alice, item);
+  wait(16 * MINUTE);
+  assert.deepEqual(counts(await clean()), { affected: 1, released: 1 });
+  assert.equal((await list(bob)).items[0].content, item.content);
+  assert.deepEqual(counts(await clean()), { clean: 1 });
+});
+
+test("cleanup never touches a wallet that has an account or is used again", async () => {
+  // A deletion that failed for good: the account is still there.
+  const item = await agreement(alice, bob);
+  world.deleteUserFails = true;
+  await orphan(alice, item).catch(() => {});
+  world.deleteUserFails = false;
+  await sync(bob, item);
+  wait(16 * MINUTE);
+  assert.equal((await sync(alice, item)).status, 200);
+  assert.deepEqual(counts(await clean()), { held: 1 });
+  // Then the wallet is unlinked. No account holds it, but nobody asked for a deletion since.
+  alice.identity.verifiedWallet = address();
+  assert.deepEqual(counts(await clean()), { held: 1 });
+  assert.equal((await list(bob)).items.length, 1);
+
+  // A deleted account whose wallet came back with a new one.
+  world.store.clear();
+  const other = await agreement(bob, mallory, { signedByB: true });
+  await orphan(mallory, other);
+  mallory.identity.userId = "did:privy:mallory-again";
+  wait(16 * MINUTE);
+  assert.deepEqual(counts(await clean()), { held: 1 });
+  assert.equal((await list(mallory)).items.length, 1);
+});
+
+test("cleanup stops for a wallet that gets an account while it runs", async () => {
+  const items = [await agreement(alice, bob), await agreement(alice, bob)];
+  for (const item of items) await sync(alice, item);
+  await orphan(alice, items[0]);
+  await sync(bob, items[1]);
+  for (const item of items) assert.ok(world.store.has(envelope(item)));
+  world.store.set(index(alice), { json: JSON.stringify({ schemaVersion: 1, addresses: items.map((i) => i.agreementAddress) }), expiresAt: null });
+  wait(16 * MINUTE);
+  world.fault = (operation, name) => {
+    if (operation === "del" && name.includes("inbox-envelope")) alice.identity.userId = "did:privy:alice-again";
+  };
+  assert.deepEqual(counts(await clean()), { held: 1, erased: 1 });
+  world.fault = null;
+  assert.equal((await list(alice)).items.length, 1);
+});
+
+test("cleanup erases nothing while the login provider cannot say, and tries again", async () => {
+  await orphan(alice, await agreement(alice, bob));
+  wait(16 * MINUTE);
+  world.privyDown = true;
+  assert.deepEqual(counts(await clean()), { failed: 1 });
+  assert.equal(leftOver().length, 3);
+  world.privyDown = false;
+  assert.deepEqual(counts(await clean()), { affected: 1, erased: 1 });
+});
+
+test("cleanup interrupted at every storage step can be finished", async () => {
+  for (let stop = 0; ; stop += 1) {
+    world.store.clear();
+    world.deletedUsers.length = 0;
+    Date.now = realNow;
+    await orphan(alice, await agreement(alice, bob));
+    wait(16 * MINUTE);
+    let seen = 0;
+    world.fault = () => { if (seen++ >= stop) throw new Error("storage lost"); };
+    const report = await clean().catch(() => null);
+    world.fault = null;
+    if (report && !report.failed && seen <= stop) break;
+    wait(MINUTE); // locks of a dead process run out
+    assert.equal((await clean()).failed, 0, `step ${stop}`);
+    assert.deepEqual(leftOver(), [], `step ${stop}`);
+    assert.ok(stop < 100);
+  }
+});
+
+test("two cleanups and a sync of the other party at once end consistent", async () => {
+  const item = await agreement(alice, bob);
+  await orphan(alice, item);
+  wait(16 * MINUTE);
+  const [one, two, stored] = await Promise.all([clean(), clean(), sync(bob, item)]);
+  assert.equal(one.failed + two.failed, 0);
+  assert.equal(stored.status, 200);
+  await clean();
+  assert.ok(leftOver().every((name) => name !== index(alice)));
+  assert.equal((await list(bob)).items.length, world.store.has(envelope(item)) ? 1 : 0);
+});
+
+test("the cleanup list names nobody, is worked off in parts and forgets", async () => {
+  const people = Array.from({ length: 5 }, (_, n) => person(`p${n}`));
+  for (const who of people) await deleteAccount(who);
+  const queue = getPrivateStorageKey("ppv-commerce-inbox-cleanup", "queue");
+  const text = world.store.get(queue).json;
+  for (const who of people) {
+    assert.equal(text.includes(who.wallet) || text.includes(who.identity.userId), false);
+  }
+  wait(16 * MINUTE);
+  assert.deepEqual(counts(await clean({ limit: 2 })), { clean: 2, remaining: 3 });
+  assert.equal((await clean()).clean, 5);
+  wait(DAY);
+  // Deleted again on the same day: that entry is new and stays.
+  people[0].identity.userId = "did:privy:p0-again";
+  await deleteAccount(people[0]);
+  assert.deepEqual(counts(await clean()), { clean: 4, waiting: 1 });
+  assert.equal(JSON.parse(world.store.get(queue).json).length, 1);
+  wait(31 * DAY);
+  assert.deepEqual(counts(await clean()), {});
+});
+
+test("a wallet cleanup still finds something for stays on the list", async () => {
+  await orphan(alice, await agreement(alice, bob));
+  wait(2 * DAY);
+  assert.deepEqual(counts(await clean()), { affected: 1, erased: 1 });
+  assert.deepEqual(counts(await clean()), { clean: 1 });
+  assert.deepEqual(counts(await clean()), {});
+});
+
+const queued = () => {
+  const entry = world.store.get(getPrivateStorageKey("ppv-commerce-inbox-cleanup", "queue"));
+  return entry ? JSON.parse(entry.json) : [];
+};
+
+test("a report leaves the cleanup list as it is", async () => {
+  await deleteAccount(alice);
+  wait(2 * DAY);
+  assert.deepEqual(counts(await clean({ apply: false })), { clean: 1 });
+  assert.equal(queued().length, 1);
+});
+
+test("deletions at the same time all get on the cleanup list", async () => {
+  const people = Array.from({ length: 6 }, (_, n) => person(`q${n}`));
+  await Promise.all(people.map(deleteAccount));
+  assert.equal(queued().length, 6);
+});
+
+test("a wallet deleted again while cleanup finishes stays on the list", async () => {
+  await deleteAccount(alice);
+  wait(2 * DAY);
+  world.fault = async (operation, name) => {
+    if (operation !== "setIfAbsent" || !name.includes("inbox-cleanup-lock")) return;
+    world.fault = null;
+    alice.identity.userId = "did:privy:alice-again";
+    assert.equal((await deleteAccount(alice)).status, 204);
+  };
+  assert.deepEqual(counts(await clean()), { clean: 1 });
+  assert.equal(queued().length, 1);
+  assert.ok(Date.now() - queued()[0].at < MINUTE);
+});
+
+test("an entry cleanup cannot finish is forgotten after a month, newer ones are not", async () => {
+  await orphan(alice, await agreement(alice, bob));
+  wait(20 * DAY);
+  await deleteAccount(mallory);
+  wait(11 * DAY);
+  await deleteAccount(bob);
+  assert.deepEqual(queued().map((entry) => entry.index), [index(mallory), index(bob)]);
+});
+
+test("a copy already given up is nothing to clean", async () => {
+  const item = await agreement(alice, bob, { signedByB: true });
+  await orphan(alice, item);
+  overwrite(item, (record) => ({ ...record, releasedBy: [alice.wallet] }));
+  const before = world.store.get(envelope(item)).json;
+  wait(16 * MINUTE);
+  assert.deepEqual(counts(await clean()), { clean: 1 });
+  assert.equal(world.store.get(envelope(item)).json, before);
+});
+
+test("cleanup does not drop the entry of a text that is stored at that moment", async () => {
+  const item = await agreement(alice, bob);
+  await orphan(alice, item);
+  const text = world.store.get(envelope(item));
+  world.store.delete(envelope(item));
+  wait(16 * MINUTE);
+  const lock = getPrivateStorageKey("ppv-commerce-inbox-agreement-lock", item.agreementAddress);
+  world.fault = (operation, name) => {
+    if (operation === "setIfAbsent" && name === lock) world.store.set(envelope(item), text);
+  };
+  await clean();
+  world.fault = null;
+  assert.ok(world.store.has(index(alice)));
+  assert.deepEqual(counts(await clean()), { affected: 1, erased: 1 });
+});
+
+test("a deletion that cannot be remembered for cleanup does not go ahead", async () => {
+  world.fault = (operation, name) => {
+    if (operation === "set" && name.includes("inbox-cleanup:")) throw new Error("storage lost");
+  };
+  assert.equal((await deleteAccount(alice)).status, 500);
+  assert.deepEqual(world.deletedUsers, []);
+});
+
+test("the cleanup route is closed to others, off unless set, and says counts only", async () => {
+  const get = (secret) =>
+    cleanup.GET(new Request("https://app.gwapspot.com/api/ppv/commerce/inbox/cleanup", { headers: secret ? { authorization: `Bearer ${secret}` } : {} }));
+  const item = await agreement(alice, bob);
+  await orphan(alice, item);
+  wait(16 * MINUTE);
+  process.env.PPV_COMMERCE_INBOX_CLEANUP = "apply";
+  assert.equal((await get()).status, 401);
+  assert.equal((await get("wrong")).status, 401);
+  delete process.env.CRON_SECRET;
+  assert.equal((await get("undefined")).status, 401);
+  process.env.CRON_SECRET = CRON;
+  for (const value of [undefined, "", "true", "off"]) {
+    if (value === undefined) delete process.env.PPV_COMMERCE_INBOX_CLEANUP;
+    else process.env.PPV_COMMERCE_INBOX_CLEANUP = value;
+    assert.deepEqual(await (await get(CRON)).json(), { ok: true, mode: "off" });
+  }
+  process.env.PPV_COMMERCE_INBOX_CLEANUP = "report";
+  assert.equal((await (await get(CRON)).json()).affected, 1);
+  assert.equal(leftOver().length, 3);
+  process.env.PPV_COMMERCE_INBOX_CLEANUP = "apply";
+  world.privyDown = true;
+  assert.equal((await get(CRON)).status, 500);
+  world.privyDown = false;
+  world.fault = () => { throw new Error(`storage lost ${item.agreementAddress}`); };
+  assert.equal((await get(CRON)).status, 500);
+  world.fault = null;
+  const done = await get(CRON);
+  const answer = await done.text();
+  assert.deepEqual([done.status, JSON.parse(answer).erased], [200, 1]);
+  assert.deepEqual(leftOver(), []);
+  const said = logs.join("\n") + answer;
+  assert.ok(logs.length >= 2);
+  for (const secret of [CANARY, alice.wallet, bob.wallet, item.agreementAddress, CRON]) {
+    assert.equal(said.includes(secret), false);
+  }
+});
+
+test("retention counts from the proven end and never touches a signed agreement", async () => {
+  const seconds = (ms) => Math.floor(ms / 1_000);
+  const now = Date.now();
+  const long = seconds(now - 400 * DAY);
+  const make = async (change, options) => {
+    const item = await agreement(alice, bob, options);
+    // Stored while it was open; the chain moved on, the stored copy did not.
+    await sync(alice, item);
+    Object.assign(world.chain.get(item.agreementId), change);
+    return item;
+  };
+  const cases = {
+    cancelledLongAgo: [await make({ state: "cancelled", cancelledAt: long }), "due"],
+    cancelledLately: [await make({ state: "cancelled", cancelledAt: seconds(now - 300 * DAY), expiresAt: long }), "waiting"],
+    lapsedLongAgo: [await make({ expiresAt: long }), "due"],
+    lapsedLately: [await make({ expiresAt: seconds(now - DAY) }), "waiting"],
+    open: [await make({ expiresAt: seconds(now + DAY), createdAt: long }), "active"],
+    signed: [await make({ expiresAt: long, executedAt: long }, { signedByB: true }), "active"],
+    otherAddress: [await make({ state: "cancelled", cancelledAt: long, agreementAddress: address() }), "unverified"],
+  };
+  delete process.env.PPV_INBOX_ENCRYPTION_KEYS;
+  const run = (item, apply, days = 365) => inbox.eraseEndedCommerceInboxRecord(envelope(item), { apply, days });
+  for (const [name, [item, expected]] of Object.entries(cases)) {
+    assert.equal(world.store.get(envelope(item)).expiresAt, null, name);
+    assert.equal(await run(item, false), expected, name);
+    assert.ok(world.store.has(envelope(item)), name);
+    assert.equal(await run(item, true), expected === "due" ? "erased" : expected, name);
+    assert.equal(world.store.has(envelope(item)), expected !== "due", name);
+    for (const who of [alice, bob]) {
+      assert.equal(world.store.get(index(who)).json.includes(item.agreementAddress), expected !== "due", name);
+    }
+    assert.equal(await run(item, true), expected === "due" ? "missing" : expected, name);
+  }
+  world.chain.delete(cases.lapsedLately[0].agreementId);
+  assert.equal(await run(cases.lapsedLately[0], true), "unverified");
+  world.chainDown = true;
+  await assert.rejects(run(cases.cancelledLately[0], true, 1));
+  for (const days of [0, -1, 1.5, NaN, undefined]) await assert.rejects(run(cases.cancelledLately[0], true, days ?? null), RangeError);
+  assert.ok(world.store.has(envelope(cases.cancelledLately[0])));
 });

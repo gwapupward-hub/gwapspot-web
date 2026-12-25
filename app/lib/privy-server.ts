@@ -183,6 +183,17 @@ export async function getLinkedSolanaWallets(userId: string) {
   );
 }
 
+/** Throws if Privy cannot say. */
+export async function hasLoginAccount(userId: string) {
+  try {
+    await getPrivyServerClient().users()._get(userId);
+    return true;
+  } catch (error) {
+    if (error instanceof NotFoundError) return false;
+    throw error;
+  }
+}
+
 /** The account a wallet is linked to now, or null. Throws if Privy cannot say. */
 export async function findWalletOwner(address: string) {
   try {

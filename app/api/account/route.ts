@@ -4,7 +4,10 @@ import { deleteDeveloperApiAccount } from "../../app/lib/developer-api";
 import { deleteDeveloperBillingAccount } from "../../app/lib/developer-billing";
 import { clearAccountWorkspace } from "../../app/lib/os-server";
 import { resolveGnsIdentity } from "../../app/lib/gns";
-import { deleteAccountInRecoverableOrder } from "../../lib/account-deletion-core";
+import {
+  deleteAccountInRecoverableOrder,
+  deleteOrConfirmGone,
+} from "../../lib/account-deletion-core";
 import { isWalletAuthConfigured } from "../../lib/auth-config";
 import { deleteDailyIdeasDataForGwapAccount } from "../../lib/daily-ideas-account-cleanup";
 import { resolveDailyIdeasGwapAccount } from "../../lib/daily-ideas-gwap-account";
@@ -21,6 +24,7 @@ import {
   getAuthenticatedWalletIdentity,
   getLinkedSolanaWallets,
   getPrivyServerClient,
+  hasLoginAccount,
 } from "../../lib/privy-server";
 import {
   auditAuthEvent,
@@ -132,6 +136,7 @@ export async function DELETE(request: Request) {
   const lockKey = getPrivateStorageKey("account-delete-lock", identity.userId);
   const lockToken = randomUUID();
   let locked = false;
+  let identityDeletionStarted = false;
   let inboxWallets: readonly string[] = [];
   try {
     const body = (await request.json()) as { confirmation?: unknown };
@@ -171,20 +176,25 @@ export async function DELETE(request: Request) {
         ]);
         await deleteGwapAccount(gwapAccount.id);
       },
-      deleteIdentity: async () => {
-        await getPrivyServerClient().users().delete(identity.userId);
+      deleteIdentity: () => {
+        identityDeletionStarted = true;
+        return deleteOrConfirmGone({
+          remove: () => getPrivyServerClient().users().delete(identity.userId),
+          exists: () => hasLoginAccount(identity.userId),
+        });
       },
     });
     auditAuthEvent("account.delete", identity.userId, "success");
     return new NextResponse(null, { status: 204 });
   } catch (error) {
     if (locked) {
-      try {
-        // Throws when the account is gone or its state is unknown. Then the
-        // inbox must stay closed to it.
-        await getLinkedSolanaWallets(identity.userId);
-        await keepCommerceInboxForWallets(identity.userId, inboxWallets);
-      } catch {}
+      // Once asked, the login provider may still complete the deletion. The
+      // inbox then stays closed for ten minutes and opens again by itself.
+      if (!identityDeletionStarted) {
+        await keepCommerceInboxForWallets(identity.userId, inboxWallets).catch(
+          () => {},
+        );
+      }
       await redis.deleteIfValue(lockKey, lockToken).catch(() => false);
     }
     auditAuthEvent("account.delete", identity.userId, "failed");

@@ -14,12 +14,22 @@ export const getPrivyServerClient = () => ({
     async delete(userId) {
       if (world.deleteUserFails) throw new Error("login provider unavailable");
       await world.beforeDeleteUser?.();
+      // The answer is lost; the deletion happens when the test says so, or never.
+      if (world.deleteUserLate) {
+        world.deleteUserLate(() => world.deletedUsers.push(userId));
+        throw new Error("login provider timed out");
+      }
       world.deletedUsers.push(userId);
       world.afterDeleteUser?.();
     },
   }),
 });
 export async function clearWalletIdentityCache() {}
+
+export async function hasLoginAccount(userId) {
+  if (world.privyDown) throw new Error("login provider unavailable");
+  return !world.deletedUsers.includes(userId);
+}
 
 /** Like Privy, this knows wallets the cached identity does not list. */
 const linked = (identity) =>

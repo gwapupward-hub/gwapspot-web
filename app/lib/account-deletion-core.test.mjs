@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deleteAccountInRecoverableOrder } from "./account-deletion-core.ts";
+import {
+  deleteAccountInRecoverableOrder,
+  deleteOrConfirmGone,
+} from "./account-deletion-core.ts";
 
 test("account deletion purges application data before deleting the identity", async () => {
   const calls = [];
@@ -31,4 +34,31 @@ test("account deletion keeps the identity when application cleanup fails", async
   );
 
   assert.equal(identityDeleted, false);
+});
+
+test("a deletion whose answer got lost counts when the account is gone", async () => {
+  const lost = new Error("answer lost");
+  const remove = async () => {
+    throw lost;
+  };
+  await deleteOrConfirmGone({ remove, exists: async () => false });
+  await assert.rejects(
+    deleteOrConfirmGone({ remove, exists: async () => true }),
+    lost,
+  );
+  await assert.rejects(
+    deleteOrConfirmGone({
+      remove,
+      exists: async () => {
+        throw new Error("provider down");
+      },
+    }),
+    lost,
+  );
+  let asked = false;
+  await deleteOrConfirmGone({
+    remove: async () => {},
+    exists: async () => (asked = true),
+  });
+  assert.equal(asked, false);
 });

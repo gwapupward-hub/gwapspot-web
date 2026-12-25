@@ -30,11 +30,15 @@ backups that need it have expired, then remove it. After a suspected leak do thi
 | `encrypt`, `rotate` | moved to the active key |
 | `unverified` | **left readable.** The chain has no such agreement, or another version. Decide for each, see below |
 | `refused` | text does not match its hashes, or no listed key opens it. Nothing is changed |
-| `overdue` | past the retention period. Kept, without an end date, unless `--erase-overdue` is given |
 | `failed` | storage or chain did not answer; run it again |
 
 For `unverified` and `refused` it prints a hashed ID. `--erase-unverified <ID,...>` erases such records. `--accept-unverified <ID,...>` encrypts them as they
 are, which makes an invented record look genuine: only for one you have checked.
+
+### Accounts deleted lately
+
+`-- --cleanup` looks again at accounts whose deletion was asked for in the last 30 days; `--apply --host` ends their access to anything still
+stored. See "Cleanup" below.
 
 ### Parties without an account
 
@@ -44,6 +48,11 @@ any more. With `--apply --host` it ends their access by the usual rule, which ca
 **It believes the login provider. With the wrong app, people look gone who are not, and their texts would be erased.** The app id you type is only
 compared with the setting; nothing can tell whether that setting belongs to this storage. So look at `withAccount` and `affected` in the report first. If they are
 not plausible, stop. Writing needs `--expect <affected>`. Take a backup before.
+
+### Agreements that ended
+
+`-- --ended --days <N>` counts agreements that ended more than N days ago and prints a hashed ID for each. With `--apply --host --expect <due>` it
+erases those texts for both parties. `--keep <ID,...>` leaves some out, for example because of a dispute. See "Retention" below. Take a backup before.
 
 ## First migration
 
@@ -74,21 +83,40 @@ signature, the copy is kept. The last party to leave erases the text. The chain 
 
 Account deletion covers every wallet linked at that moment, and earlier wallets that no account holds. A wallet that moved to another
 account keeps its agreements. It leaves a mark for each wallet (hashed wallet, hashed account, time) for 365 days, or until the wallet uses the inbox
-again. A sync of the deleted account still under way is refused. When the other party leaves, a marked wallet that no account holds does not count as
-someone who keeps the text. An agreement the other party stores meanwhile is there if the wallet returns. If a deletion fails and the login provider confirms that
-the account still exists, the marks go.
+again. A sync of the deleted account, or of a session that outlived it, is refused. When the other party leaves, a marked wallet that no account holds does not count as
+someone who keeps the text. An agreement the other party stores meanwhile is there if the wallet returns.
+
+If a deletion fails before the login provider was asked, the marks go. If it fails after that, the provider may still complete it. The inbox then
+stays closed to the account for ten minutes and opens again by itself. Trying the deletion again works at once.
 
 A new version is a new proposal: it reaches a party that gave up an earlier one. A revision counts as a party's own if that party stored it here.
 
 Not covered: agreements of an embedded wallet cannot be listed or deleted one by one while another wallet is linked; account deletion covers them.
 
-`PPV_COMMERCE_INBOX_RETENTION_DAYS` adds an end date, counted from the last time the text was stored. It is empty by
-default, because the period is a policy decision. The migration applies a changed setting to existing records.
+## Cleanup
+
+A process that dies between storing a text and its last check can leave the text of a deleted account behind. The cleanup finds it. Account deletion puts
+each wallet's list on a queue (hashes and a time, no wallet and no account). From 15 minutes later the cleanup goes through these lists. It ends access by the
+usual rule, only for wallets that still carry the mark of the deletion and that no account holds, and asks the login provider before each text. If the provider or
+storage does not answer it erases nothing and tries again next time. An entry leaves the queue after a day without a find, and after 30 days in any case.
+
+`GET /api/ppv/commerce/inbox/cleanup` with `CRON_SECRET` runs it. It is off unless `PPV_COMMERCE_INBOX_CLEANUP` is `report` or `apply`, and no schedule is set.
+Start with `report`. Once a day is enough. It answers and logs counts only:
+`waiting` too new, `clean` nothing left, `held` the wallet is in use, `affected` something left, `released` and `erased` what was done, `failed`, `remaining` next run.
+Status 500 means something failed. If it goes on for days, look into it: after 30 days only `--absent` finds the rest.
+
+An erased text cannot be brought back except from a backup. To undo a mistake, set the switch to empty, then follow "Restoring".
+
+## Retention
+
+Nothing expires by itself. Only `--ended` erases by age, and only what the chain proves: an agreement that was cancelled (from that moment), or that both parties
+did not sign in time (from its end date). **A signed agreement never counts as ended**, because the chain does not record that it was carried out. A record the chain does not know is left alone.
+The period is a policy decision and has no default.
 
 ## Limits
 
 One wallet can put 20 new agreements a day into another wallet's inbox; revisions do not count. A list holds 1,024 entries and shows the newest 64.
-Texts that reached their end date still take a place in the list. A stored version that is newer than the chain, which only a changed database or a reset test
+A stored version that is newer than the chain, which only a changed database or a reset test
 network can cause, blocks storing that agreement until it is deleted.
 Someone with many wallets can still crowd an inbox; the chain record stays reachable by its address.
 
@@ -96,5 +124,5 @@ Someone with many wallets can still crowd an inbox; the chain record stays reach
 
 Restore the database with the inbox off, then set every key that was active at any time covered by the backup. Before switching the inbox on: run the
 migration with `--apply` (a backup from before the first migration holds readable text), then `--absent`, which repeats
-account deletions made since the backup, for parties that wrote, stored or signed a text. **Single agreements deleted since then come back** and must be
+account deletions made since the backup, for parties that wrote, stored or signed a text. `--cleanup` cannot do this: its queue is as old as the backup. **Single agreements deleted since then come back** and must be
 deleted again by their party.

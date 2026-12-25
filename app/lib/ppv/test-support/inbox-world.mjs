@@ -14,6 +14,8 @@ export const world = (globalThis.__ppvInboxWorld ??= {
   chainPause: null,
   privyDown: false,
   deleteUserFails: false,
+  /** (complete) => void; the deletion reports an error and may complete later */
+  deleteUserLate: null,
   beforeDeleteUser: null,
   afterDeleteUser: null,
 });
