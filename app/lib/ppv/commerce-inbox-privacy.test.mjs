@@ -58,6 +58,8 @@ beforeEach(() => {
   world.chainPause = null;
   world.privyDown = false;
   world.deleteUserFails = false;
+  world.beforeDeleteUser = null;
+  world.afterDeleteUser = null;
   process.env.PPV_CLUSTER = "devnet";
   process.env.PPV_COMMERCE_INBOX_ENABLED = "true";
   process.env.NEXT_PUBLIC_PRIVY_APP_ID = "synthetic-app";
@@ -1048,6 +1050,59 @@ test("agreements sent while a wallet had no account are there when it returns", 
   assert.equal((await sync(bob, item)).status, 200);
   alice.identity.userId = "did:privy:alice-again";
   assert.equal((await list(alice)).pendingIncoming, 1);
+});
+
+test("a wallet's copy is kept after it returned, even before it opened the inbox", async () => {
+  await deleteAccount(alice);
+  const back = person("alice-back");
+  back.identity.verifiedWallet = alice.wallet;
+  const item = await agreement(bob, alice, { signedByB: true });
+  await sync(bob, item);
+  assert.deepEqual(await (await drop(bob, item)).json(), { outcome: "released" });
+  assert.equal((await list(back)).items.length, 1);
+
+  // The same while the login provider cannot say.
+  await deleteAccount(back);
+  const other = await agreement(bob, alice, { signedByB: true });
+  await sync(bob, other);
+  world.privyDown = true;
+  assert.deepEqual(await (await drop(bob, other)).json(), { outcome: "released" });
+});
+
+test("a second account on the same wallet is closed out when it is deleted too", async () => {
+  await deleteAccount(alice);
+  alice.identity.userId = "did:privy:alice-second";
+  assert.equal((await deleteAccount(alice)).status, 204);
+  assert.equal((await sync(alice, await agreement(alice, bob))).status, 409);
+  assert.deepEqual(leftOver(), []);
+});
+
+test("a second deletion request cannot reopen the inbox for the first one's account", async () => {
+  const mark = getPrivateStorageKey("ppv-commerce-inbox-departed", alice.wallet);
+  let second;
+  world.beforeDeleteUser = async () => {
+    world.beforeDeleteUser = null;
+    second = await deleteAccount(alice);
+  };
+  assert.equal((await deleteAccount(alice)).status, 204);
+  assert.equal(second.status, 409);
+  assert.ok(world.store.has(mark));
+});
+
+test("if the account is gone although its deletion reported an error, the inbox stays closed", async () => {
+  const mark = getPrivateStorageKey("ppv-commerce-inbox-departed", alice.wallet);
+  world.afterDeleteUser = () => { throw new Error("connection lost"); };
+  assert.equal((await deleteAccount(alice)).status, 500);
+  assert.ok(world.store.has(mark));
+  assert.equal((await sync(alice, await agreement(alice, bob))).status, 409);
+});
+
+test("a failed deletion can be repeated at once", async () => {
+  world.deleteUserFails = true;
+  assert.equal((await deleteAccount(alice)).status, 500);
+  assert.equal([...world.store.keys()].some((name) => /departed|delete-lock/.test(name)), false);
+  world.deleteUserFails = false;
+  assert.equal((await deleteAccount(alice)).status, 204);
 });
 
 test("the mark of a deleted account ends, and is not made for people who never used the inbox", async () => {

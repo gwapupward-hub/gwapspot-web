@@ -9,8 +9,8 @@
  *
  *   npm run ppv:inbox:migrate -- --absent --login-app Y
  *     Finds texts of parties without an account. With --apply --host X it ends their access.
- *     Y must be the login provider's app id. It refuses if that provider knows none of the
- *     parties, or if many are affected; --expect N confirms the number.
+ *     Y must be the login provider's app id. Writing also needs --expect N: the number the
+ *     report gives as affected.
  *
  * Uses the app's own storage, RPC and login settings. Prints counts, and for
  * records that need a decision a hashed ID; never documents, addresses or
@@ -122,11 +122,10 @@ async function endAccessOfAbsentParties() {
   }
   const report = { parties: known.size, withAccount: [...known.values()].filter(Boolean).length };
   if (apply && affected.length > 0) {
-    // The wrong login app knows nobody, and would make every text look abandoned.
-    const many = affected.length > Math.max(10, keys.length / 5);
-    if ((report.withAccount === 0 || many) && option("--expect") !== String(affected.length)) {
+    // With the wrong login app people look gone who are not. Only a person can tell.
+    if (option("--expect") !== String(affected.length)) {
       console.log(JSON.stringify({ applied: false, ...report, ...totals }));
-      refuse("Refusing to write: too many parties without an account. Is this the right login app? If so, confirm the number with --expect.");
+      refuse("Refusing to write: check that this is the right login app and that the number affected is plausible, then confirm it with --expect.");
     }
     // Asked again for each: someone may have signed up in the meantime.
     for (const key of affected) {

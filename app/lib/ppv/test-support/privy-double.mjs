@@ -13,7 +13,9 @@ export const getPrivyServerClient = () => ({
   users: () => ({
     async delete(userId) {
       if (world.deleteUserFails) throw new Error("login provider unavailable");
+      await world.beforeDeleteUser?.();
       world.deletedUsers.push(userId);
+      world.afterDeleteUser?.();
     },
   }),
 });
@@ -27,6 +29,7 @@ const linked = (identity) =>
 
 export async function getLinkedSolanaWallets(userId) {
   if (world.privyDown) throw new Error("login provider unavailable");
+  if (world.deletedUsers.includes(userId)) throw new Error("no such user");
   return [...world.identities.values()].filter((i) => i.userId === userId).flatMap(linked);
 }
 export async function findWalletOwner(address) {

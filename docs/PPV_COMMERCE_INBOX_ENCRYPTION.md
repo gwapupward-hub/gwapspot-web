@@ -41,8 +41,9 @@ are, which makes an invented record look genuine: only for one you have checked.
 `npm run ppv:inbox:migrate -- --absent --login-app <app id>` finds texts of parties that wrote, stored or signed them and have no account
 any more. With `--apply --host` it ends their access by the usual rule, which can erase the text.
 
-**It believes the login provider. With the wrong app, everyone looks gone.** So it needs the app id spelled out, and refuses if that app knows none of
-the parties or if more than 10 records and a fifth of all are affected. Check first; `--expect <number>` confirms the number. Take a backup before.
+**It believes the login provider. With the wrong app, people look gone who are not, and their texts would be erased.** The app id you type is only
+compared with the setting; nothing can tell whether that setting belongs to this storage. So look at `withAccount` and `affected` in the report first. If they are
+not plausible, stop. Writing needs `--expect <affected>`. Take a backup before.
 
 ## First migration
 
@@ -50,7 +51,7 @@ the parties or if more than 10 records and a fifth of all are affected. Check fi
 2. Set the key and `PPV_COMMERCE_INBOX_READ_LEGACY=true`; deploy; wait until no older build runs.
 3. Report, then `--apply`, until `encrypt` and `reindex` are 0. Decide about every `unverified` record: after step 5 nobody sees it, but its
    text would stay readable in storage.
-4. Run `--absent`, then with `--apply`: accounts deleted before this build may have left texts, and until step 3 an account
+4. Run `--absent`, look at the numbers, then apply: accounts deleted before this build may have left texts, and until step 3 an account
    deletion can miss a text the old 64-entry list had dropped.
 5. Set `PPV_COMMERCE_INBOX_READ_LEGACY=false`. Until then a readable record is accepted without proof of origin.
 
@@ -73,7 +74,9 @@ signature, the copy is kept. The last party to leave erases the text. The chain 
 
 Account deletion covers every wallet linked at that moment, and earlier wallets that no account holds. A wallet that moved to another
 account keeps its agreements. It leaves a mark for each wallet (hashed wallet, hashed account, time) for 365 days, or until the wallet uses the inbox
-again. While it stands, a sync of the deleted account still under way is refused, and no copy is kept for that wallet. If the deletion fails, the marks go.
+again. A sync of the deleted account still under way is refused. When the other party leaves, a marked wallet that no account holds does not count as
+someone who keeps the text. An agreement the other party stores meanwhile is there if the wallet returns. If a deletion fails and the login provider confirms that
+the account still exists, the marks go.
 
 A new version is a new proposal: it reaches a party that gave up an earlier one. A revision counts as a party's own if that party stored it here.
 
@@ -85,12 +88,13 @@ default, because the period is a policy decision. The migration applies a change
 ## Limits
 
 One wallet can put 20 new agreements a day into another wallet's inbox; revisions do not count. A list holds 1,024 entries and shows the newest 64.
-Texts that reached their end date still take a place in the list.
+Texts that reached their end date still take a place in the list. A stored version that is newer than the chain, which only a changed database or a reset test
+network can cause, blocks storing that agreement until it is deleted.
 Someone with many wallets can still crowd an inbox; the chain record stays reachable by its address.
 
 ## Restoring
 
 Restore the database with the inbox off, then set every key that was active at any time covered by the backup. Before switching the inbox on: run the
-migration with `--apply` (a backup from before the first migration holds readable text), then `--absent` with `--apply`, which repeats
+migration with `--apply` (a backup from before the first migration holds readable text), then `--absent`, which repeats
 account deletions made since the backup, for parties that wrote, stored or signed a text. **Single agreements deleted since then come back** and must be
 deleted again by their party.

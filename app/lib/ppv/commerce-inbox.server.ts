@@ -6,6 +6,7 @@ import {
   getPrivateStorageKey,
   getWorkspaceRedis,
 } from "../redis";
+import { findWalletOwner } from "../privy-server";
 import { hashDocumentHexV1 } from "../ppv-sdk/canonical";
 import { PpvCommerceRequestError, readCommerceAgreement } from "./commerce.server";
 import {
@@ -531,7 +532,8 @@ async function readFinalized(record: InboxMetadata, authority: string) {
 
 /**
  * The mark an account deletion leaves for each of its wallets: who and when.
- * While it stands nobody can read as that wallet, so no copy is kept for it.
+ * Always written with `setIfAbsent`: direct Redis stores that value as it is,
+ * and `deleteIfValue` only matches such a value there.
  */
 async function readDeparture(wallet: string) {
   const value = await getWorkspaceRedis().get<unknown>(departureKey(wallet));
@@ -555,6 +557,19 @@ async function isStillHere(wallet: string, userId: string) {
   }
   await getWorkspaceRedis().deleteIfValue(departureKey(wallet), departure.value);
   return true;
+}
+
+/**
+ * True only for a wallet with a mark that no account holds today. If the login
+ * provider cannot say, the wallet counts as held: erasing cannot be undone.
+ */
+async function hasLeft(wallet: string) {
+  if (!(await readDeparture(wallet))) return false;
+  try {
+    return (await findWalletOwner(wallet)) === null;
+  } catch {
+    return false;
+  }
 }
 
 function accountDeleted(): never {
@@ -839,9 +854,11 @@ async function releaseCopy(
   // Asked before the lock is taken, so a slow chain cannot outlive the lock.
   const before = await readStoredRecord(agreementAddress);
   const otherBefore = otherParty(before, wallet);
+  const otherLeft = otherBefore !== null && (await hasLeft(otherBefore));
   const signed =
     before &&
     otherBefore &&
+    !otherLeft &&
     !releasedParties(before).includes(otherBefore) &&
     !wroteOrSigned(before, otherBefore)
       ? await signedOnChain(before, otherBefore, chain)
@@ -857,7 +874,7 @@ async function releaseCopy(
       signed === false && before !== null && sameVersion(before, record);
     const otherKeeps =
       !releasedParties(record).includes(other) &&
-      !(await readDeparture(other)) &&
+      !otherLeft &&
       (wroteOrSigned(record, other) || !unsigned);
     if (otherKeeps) {
       await redis.set(
@@ -896,7 +913,7 @@ export async function releaseCommerceInboxAgreement(
   return outcome;
 }
 
-/** The account stays after all, because its deletion failed. */
+/** For a deletion that failed while the account still exists. */
 export async function keepCommerceInboxForWallets(
   userId: string,
   wallets: readonly string[],
@@ -929,9 +946,12 @@ export async function purgeCommerceInboxForWallets(
   for (const wallet of own) {
     // Nothing to mark for someone who never used an inbox that is switched off.
     if (!enabled() && (await readWalletIndex(wallet)).length === 0) continue;
-    await redis.set(departureKey(wallet), departure, {
-      ex: DEPARTURE_TTL_SECONDS,
-    });
+    await redis.del(departureKey(wallet));
+    await redis.setIfAbsent(
+      departureKey(wallet),
+      departure,
+      DEPARTURE_TTL_SECONDS,
+    );
   }
   for (const wallet of own) {
     for (let pass = 0; ; pass += 1) {

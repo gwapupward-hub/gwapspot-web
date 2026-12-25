@@ -23,17 +23,25 @@ const step = async (operation, key) => {
   await new Promise((resolve) => setImmediate(resolve));
   await world.fault?.(operation, key);
 };
-const put = (key, value, seconds) =>
+const write = (key, json, seconds) =>
   world.store.set(key, {
-    json: JSON.stringify(value),
+    json,
     expiresAt: seconds ? Date.now() + seconds * 1_000 : null,
   });
+const put = (key, value, seconds) => write(key, JSON.stringify(value), seconds);
+const parse = (json) => {
+  try {
+    return JSON.parse(json);
+  } catch {
+    return json;
+  }
+};
 
 const redis = {
   async get(key) {
     await step("get", key);
     const entry = live(key);
-    return entry ? reorder(JSON.parse(entry.json)) : null;
+    return entry ? reorder(parse(entry.json)) : null;
   },
   async set(key, value, options) {
     await step("set", key);
@@ -42,7 +50,9 @@ const redis = {
   async setIfAbsent(key, value, seconds) {
     await step("setIfAbsent", key);
     if (live(key)) return false;
-    put(key, value, seconds);
+    // Direct Redis keeps this string as it is, without JSON quotes, and
+    // compares the same way below. The strictest of the three real stores.
+    write(key, value, seconds);
     return true;
   },
   async setIfAbsentValue(key, value) {
@@ -53,7 +63,7 @@ const redis = {
   },
   async deleteIfValue(key, value) {
     await step("deleteIfValue", key);
-    if (live(key)?.json !== JSON.stringify(value)) return false;
+    if (live(key)?.json !== value) return false;
     return world.store.delete(key);
   },
   async del(key) {

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { deleteDeveloperApiAccount } from "../../app/lib/developer-api";
 import { deleteDeveloperBillingAccount } from "../../app/lib/developer-billing";
@@ -9,6 +10,7 @@ import { deleteDailyIdeasDataForGwapAccount } from "../../lib/daily-ideas-accoun
 import { resolveDailyIdeasGwapAccount } from "../../lib/daily-ideas-gwap-account";
 import { deleteGwapAccount } from "../../lib/gwap-account";
 import { clearGnsRegistrationSync } from "../../lib/gns-registration-sync";
+import { getPrivateStorageKey, getWorkspaceRedis } from "../../lib/redis";
 import {
   keepCommerceInboxForWallets,
   purgeCommerceInboxForWallets,
@@ -30,6 +32,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 // A full PPV Commerce inbox takes several seconds to clear.
 export const maxDuration = 60;
+
+// Longer than one deletion can run.
+const DELETION_LOCK_SECONDS = 120;
 
 /**
  * All wallets linked now, plus earlier ones nobody holds. A wallet that has
@@ -123,6 +128,10 @@ export async function DELETE(request: Request) {
     );
   }
 
+  const redis = getWorkspaceRedis();
+  const lockKey = getPrivateStorageKey("account-delete-lock", identity.userId);
+  const lockToken = randomUUID();
+  let locked = false;
   let inboxWallets: readonly string[] = [];
   try {
     const body = (await request.json()) as { confirmation?: unknown };
@@ -130,6 +139,15 @@ export async function DELETE(request: Request) {
       auditAuthEvent("account.delete", identity.userId, "rejected");
       return NextResponse.json({ error: "Confirmation is required" }, { status: 400 });
     }
+
+    // Two deletions at once could undo each other's work.
+    if (!(await redis.setIfAbsent(lockKey, lockToken, DELETION_LOCK_SECONDS))) {
+      return NextResponse.json(
+        { error: "This account is already being deleted." },
+        { status: 409 },
+      );
+    }
+    locked = true;
 
     // Reconcile any legacy Privy-keyed Daily Ideas state into the canonical
     // GWAP account before deletion so no historical account data is orphaned.
@@ -160,9 +178,15 @@ export async function DELETE(request: Request) {
     auditAuthEvent("account.delete", identity.userId, "success");
     return new NextResponse(null, { status: 204 });
   } catch (error) {
-    await keepCommerceInboxForWallets(identity.userId, inboxWallets).catch(
-      () => {},
-    );
+    if (locked) {
+      try {
+        // Throws when the account is gone or its state is unknown. Then the
+        // inbox must stay closed to it.
+        await getLinkedSolanaWallets(identity.userId);
+        await keepCommerceInboxForWallets(identity.userId, inboxWallets);
+      } catch {}
+      await redis.deleteIfValue(lockKey, lockToken).catch(() => false);
+    }
     auditAuthEvent("account.delete", identity.userId, "failed");
     if (
       error instanceof Error &&
