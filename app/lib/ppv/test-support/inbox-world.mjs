@@ -13,6 +13,8 @@ export const world = (globalThis.__ppvInboxWorld ??= {
   /** () => Promise; runs after a chain read, before its answer arrives */
   chainPause: null,
   privyDown: false,
+  /** () => Promise; before the login provider names a wallet's owner */
+  ownerPause: null,
   deleteUserFails: false,
   /** (complete) => void; the deletion reports an error and may complete later */
   deleteUserLate: null,

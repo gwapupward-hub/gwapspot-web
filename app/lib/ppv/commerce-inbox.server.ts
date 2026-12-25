@@ -43,6 +43,8 @@ const CLEANUP_WAIT_MS = DEPARTURE_WINDOW_MS + 5 * 60_000;
 const CLEANUP_DONE_MS = 86_400_000;
 const CLEANUP_KEEP_MS = 30 * 86_400_000;
 const CLEANUP_BATCH = 200;
+// The route may run for 60 seconds. What is left waits for the next run.
+const CLEANUP_TIME_MS = 35_000;
 
 export class PpvCommerceInboxError extends Error {
   readonly code: string;
@@ -540,7 +542,7 @@ async function isStillHere(wallet: string, userId: string) {
   if (
     departure.user === userReference(userId) &&
     (Date.now() - departure.at < DEPARTURE_WINDOW_MS ||
-      (await findWalletOwner(wallet)) === null)
+      (await findWalletOwner(wallet)) !== userId)
   ) {
     return false;
   }
@@ -616,6 +618,7 @@ export async function syncCommerceInboxAgreement(input: {
   };
   const parties = [item.partyA, item.partyB];
 
+  if (!(await isStillHere(input.authority, input.userId))) accountDeleted();
   if (!(await readStoredRecord(item.agreementAddress))) {
     await countNewAgreement(
       item.agreementAddress,
@@ -652,7 +655,8 @@ export async function syncCommerceInboxAgreement(input: {
           }),
     });
 
-    if (!(await isStillHere(input.authority, input.userId))) accountDeleted();
+    // Looked at again; the login provider is too slow to be asked in here.
+    if (await readDeparture(input.authority)) accountDeleted();
 
     // Index first: an interrupted write may leave an empty entry, never a
     // document that no wallet can find.
@@ -970,7 +974,14 @@ export type InboxCleanupReport = Readonly<
  * account holds. Works without a key. Safe to stop, repeat and overlap.
  */
 export async function cleanUpDeletedAccounts(
-  options: Readonly<{ apply: boolean; limit?: number }>,
+  options: Readonly<{
+    apply: boolean;
+    limit?: number;
+    /** Told of each affected list. */
+    onAffected?: (index: string) => void;
+    /** Lists someone has confirmed; others are counted and left alone. */
+    only?: ReadonlySet<string>;
+  }>,
 ): Promise<InboxCleanupReport> {
   const totals = {
     waiting: 0,
@@ -986,36 +997,47 @@ export async function cleanUpDeletedAccounts(
   const ready = queue.filter((entry) => Date.now() - entry.at >= CLEANUP_WAIT_MS);
   totals.waiting = queue.length - ready.length;
   const batch = ready.slice(0, options.limit ?? CLEANUP_BATCH);
-  totals.remaining = ready.length - batch.length;
+  totals.remaining = ready.length;
 
-  const finished: CleanupEntry[] = [];
+  const start = Date.now();
   for (const entry of batch) {
+    if (Date.now() - start > CLEANUP_TIME_MS) break;
+    totals.remaining -= 1;
     try {
-      const outcome = await cleanUpWallet(entry, options.apply, totals);
+      const apply =
+        options.apply && (!options.only || options.only.has(entry.index));
+      const outcome = await cleanUpWallet(entry, apply, totals);
       totals[outcome] += 1;
+      if (outcome === "affected") options.onAffected?.(entry.index);
       if (
         options.apply &&
         outcome !== "affected" &&
         Date.now() - entry.at >= CLEANUP_DONE_MS
       ) {
-        finished.push(entry);
+        // By both: the wallet may have been deleted again in the meantime.
+        await updateCleanupQueue((entries) =>
+          entries.filter(
+            (other) => other.index !== entry.index || other.at !== entry.at,
+          ),
+        );
       }
     } catch {
       totals.failed += 1;
     }
   }
-  if (finished.length > 0) {
-    // By value: the wallet may have been deleted again in the meantime.
-    await updateCleanupQueue((entries) =>
-      entries.filter(
-        (entry) =>
-          !finished.some(
-            (done) => done.index === entry.index && done.at === entry.at,
-          ),
-      ),
-    );
-  }
   return totals;
+}
+
+/**
+ * True for a text the wallet stored itself. What the other party stored since
+ * the deletion stays for a wallet that returns. A record that does not say who
+ * stored it is older than the deletion, so it counts as left over.
+ */
+function isLeftOver(record: StoredInboxRecord, party: string) {
+  return (
+    !releasedParties(record).includes(party) &&
+    (!Array.isArray(record.syncedBy) || record.syncedBy.includes(party))
+  );
 }
 
 /** The mark goes when a deletion fails early or the wallet is used again. */
@@ -1050,12 +1072,12 @@ async function cleanUpWallet(
       [record.partyA, record.partyB].find(
         (value) => walletIndexKey(value) === entry.index,
       );
-    if (!party || releasedParties(record).includes(party)) continue;
+    if (!party) continue;
+    if (!wallet && (await isHeld(party))) return "held";
     wallet = party;
-    left.push(address);
+    if (isLeftOver(record, party)) left.push(address);
   }
-  if (!wallet) return "clean";
-  if (await isHeld(wallet)) return "held";
+  if (!wallet || left.length === 0) return "clean";
   if (!apply) return "affected";
   for (const address of left) {
     // Asked again: someone may have signed up with this wallet just now.

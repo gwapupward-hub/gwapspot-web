@@ -37,8 +37,8 @@ are, which makes an invented record look genuine: only for one you have checked.
 
 ### Accounts deleted lately
 
-`-- --cleanup` looks again at accounts whose deletion was asked for in the last 30 days; `--apply --host` ends their access to anything still
-stored. See "Cleanup" below.
+`-- --cleanup --login-app <app id>` looks again at accounts whose deletion was asked for in the last 30 days. With `--apply --host --expect <affected>` it ends their access
+to what they had stored themselves. See "Cleanup" below. The warning about the wrong login app in the next section applies here too.
 
 ### Parties without an account
 
@@ -52,7 +52,8 @@ not plausible, stop. Writing needs `--expect <affected>`. Take a backup before.
 ### Agreements that ended
 
 `-- --ended --days <N>` counts agreements that ended more than N days ago and prints a hashed ID for each. With `--apply --host --expect <due>` it
-erases those texts for both parties. `--keep <ID,...>` leaves some out, for example because of a dispute. See "Retention" below. Take a backup before.
+erases those texts for both parties. `--keep <ID,...>` leaves some out, for example because of a dispute. Run the report **with** `--keep` and use the number it gives then.
+Write several IDs with commas and without spaces, and `--keep` only once. The command stops at anything it does not understand and at an ID that matches no record. See "Retention" below. Take a backup before.
 
 ## First migration
 
@@ -97,15 +98,20 @@ Not covered: agreements of an embedded wallet cannot be listed or deleted one by
 
 A process that dies between storing a text and its last check can leave the text of a deleted account behind. The cleanup finds it. Account deletion puts
 each wallet's list on a queue (hashes and a time, no wallet and no account). From 15 minutes later the cleanup goes through these lists. It ends access by the
-usual rule, only for wallets that still carry the mark of the deletion and that no account holds, and asks the login provider before each text. If the provider or
+usual rule, only to texts the wallet stored itself, and only for wallets that still carry the mark of the deletion and that no account holds. It asks the login provider before each text.
+What the other party stored since then stays for a wallet that returns. If the provider or
 storage does not answer it erases nothing and tries again next time. An entry leaves the queue after a day without a find, and after 30 days in any case.
 
 `GET /api/ppv/commerce/inbox/cleanup` with `CRON_SECRET` runs it. It is off unless `PPV_COMMERCE_INBOX_CLEANUP` is `report` or `apply`, and no schedule is set.
-Start with `report`. Once a day is enough. It answers and logs counts only:
+**In every environment start with `report` and look at the numbers.** The route believes the login provider just as the command does. Once a day is enough. It answers and logs counts only:
 `waiting` too new, `clean` nothing left, `held` the wallet is in use, `affected` something left, `released` and `erased` what was done, `failed`, `remaining` next run.
 Status 500 means something failed. If it goes on for days, look into it: after 30 days only `--absent` finds the rest.
 
-An erased text cannot be brought back except from a backup. To undo a mistake, set the switch to empty, then follow "Restoring".
+One case it does not find: the login provider reports a failed deletion, the person goes on using the inbox after ten minutes, and the provider still completes the deletion
+later. Run the `--absent` report once a month for that.
+
+An erased text cannot be brought back except from a backup. To undo a mistake, set the switch to empty first. "Restoring" then puts back the **whole** database, with everything else stored in it since; to
+save only the texts, restore into a separate database and copy the records by hand.
 
 ## Retention
 

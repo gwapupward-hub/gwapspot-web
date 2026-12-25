@@ -69,6 +69,7 @@ beforeEach(() => {
   world.chainDown = false;
   world.chainPause = null;
   world.privyDown = false;
+  world.ownerPause = null;
   world.deleteUserFails = false;
   world.deleteUserLate = null;
   world.beforeDeleteUser = null;
@@ -1283,8 +1284,9 @@ test("cleanup never touches a wallet that has an account or is used again", asyn
 test("cleanup stops for a wallet that gets an account while it runs", async () => {
   const items = [await agreement(alice, bob), await agreement(alice, bob)];
   for (const item of items) await sync(alice, item);
+  const second = world.store.get(envelope(items[1]));
   await orphan(alice, items[0]);
-  await sync(bob, items[1]);
+  world.store.set(envelope(items[1]), second);
   for (const item of items) assert.ok(world.store.has(envelope(item)));
   world.store.set(index(alice), { json: JSON.stringify({ schemaVersion: 1, addresses: items.map((i) => i.agreementAddress) }), expiresAt: null });
   wait(16 * MINUTE);
@@ -1329,11 +1331,15 @@ test("two cleanups and a sync of the other party at once end consistent", async 
   const item = await agreement(alice, bob);
   await orphan(alice, item);
   wait(16 * MINUTE);
-  const [one, two, stored] = await Promise.all([clean(), clean(), sync(bob, item)]);
+  const [one, two, saved] = await Promise.all([clean(), clean(), sync(bob, item)]);
   assert.equal(one.failed + two.failed, 0);
-  assert.equal(stored.status, 200);
+  assert.equal(saved.status, 200);
   await clean();
-  assert.ok(leftOver().every((name) => name !== index(alice)));
+  // What Bob stored after the cleanup waits for a wallet that returns; nothing of Alice's is left.
+  if (world.store.has(envelope(item))) {
+    const { releasedBy, syncedBy } = stored(item);
+    assert.ok(releasedBy.includes(alice.wallet) || !syncedBy.includes(alice.wallet));
+  }
   assert.equal((await list(bob)).items.length, world.store.has(envelope(item)) ? 1 : 0);
 });
 
@@ -1364,6 +1370,100 @@ test("a wallet cleanup still finds something for stays on the list", async () =>
   assert.deepEqual(counts(await clean()), { affected: 1, erased: 1 });
   assert.deepEqual(counts(await clean()), { clean: 1 });
   assert.deepEqual(counts(await clean()), {});
+});
+
+test("cleanup leaves what the other party sent after the deletion", async () => {
+  const before = await agreement(alice, bob);
+  await orphan(alice, before);
+  const invited = await agreement(bob, alice);
+  const signed = await agreement(bob, alice, { signedByB: true });
+  for (const item of [invited, signed]) assert.equal((await sync(bob, item)).status, 200);
+  wait(16 * MINUTE);
+  assert.deepEqual(counts(await clean()), { affected: 1, erased: 1 });
+  alice.identity.userId = "did:privy:alice-again";
+  assert.deepEqual(
+    (await list(alice)).items.map((item) => item.agreementAddress).sort(),
+    [invited.agreementAddress, signed.agreementAddress].sort(),
+  );
+});
+
+test("cleanup acts only on the wallets that were confirmed", async () => {
+  await orphan(alice, await agreement(alice, bob));
+  const other = await agreement(mallory, bob);
+  await orphan(mallory, other);
+  wait(16 * MINUTE);
+  const seen = [];
+  await clean({ apply: false, onAffected: (name) => seen.push(name) });
+  assert.deepEqual(seen.sort(), [index(alice), index(mallory)].sort());
+  assert.deepEqual(counts(await clean({ only: new Set([index(alice)]) })), { affected: 2, erased: 1 });
+  assert.ok(world.store.has(envelope(other)));
+});
+
+test("cleanup of a revision whose writer is unknown still ends the access", async () => {
+  const item = await agreement(alice, bob);
+  await orphan(alice, item);
+  overwrite(item, (record) => ({ ...record, syncedBy: undefined }));
+  wait(16 * MINUTE);
+  assert.equal((await clean()).affected, 1);
+});
+
+test("a slow login provider does not hold the agreement's lock", async () => {
+  const item = await agreement(alice, bob, { signedByB: true });
+  await sync(alice, item);
+  world.deleteUserFails = true;
+  await deleteAccount(alice);
+  world.deleteUserFails = false;
+  wait(11 * MINUTE);
+  const lock = getPrivateStorageKey("ppv-commerce-inbox-agreement-lock", item.agreementAddress);
+  let asked = 0;
+  world.ownerPause = async () => {
+    asked += 1;
+    assert.equal(world.store.has(lock), false);
+  };
+  assert.equal((await sync(alice, item)).status, 200);
+  assert.equal(asked, 1);
+});
+
+test("a deleted account's request does not count because someone else has the wallet now", async () => {
+  await deleteAccount(alice);
+  const carol = person("carol");
+  carol.wallet = carol.identity.verifiedWallet = alice.wallet;
+  await sync(bob, await agreement(bob, carol));
+  wait(11 * MINUTE);
+  assert.deepEqual((await inbox.listCommerceInbox(alice.wallet, alice.identity.userId)).items, []);
+  assert.equal((await list(carol)).items.length, 1);
+});
+
+test("cleanup looks at one text of a wallet in use, and stops in time", async () => {
+  world.deleteUserFails = true;
+  for (const who of [alice, bob]) await deleteAccount(who);
+  world.deleteUserFails = false;
+  const items = [];
+  for (let n = 0; n < 12; n += 1) items.push(await agreement(mallory, alice));
+  for (const item of items) await sync(mallory, item);
+  wait(16 * MINUTE);
+  let reads = 0;
+  world.fault = (operation, name) => { if (operation === "get" && name.includes("inbox-envelope")) reads += 1; };
+  assert.equal((await clean()).held, 1);
+  assert.equal(reads, 1);
+  // The first wallet takes long; the second waits for the next run.
+  let slow = true;
+  world.fault = (operation, name) => {
+    if (slow && operation === "get" && name === index(alice)) { slow = false; wait(MINUTE); }
+  };
+  const report = await clean();
+  assert.deepEqual([report.held, report.remaining], [1, 1]);
+});
+
+test("cleanup keeps what it has done when a later wallet fails", async () => {
+  await deleteAccount(alice);
+  wait(1000);
+  await deleteAccount(bob);
+  wait(2 * DAY);
+  world.fault = (operation, name) => { if (operation === "get" && name === index(bob)) throw new Error("storage lost"); };
+  assert.deepEqual(counts(await clean()), { clean: 1, failed: 1 });
+  world.fault = null;
+  assert.deepEqual(queued().map((entry) => entry.index), [index(bob)]);
 });
 
 const queued = () => {

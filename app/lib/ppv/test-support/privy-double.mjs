@@ -43,6 +43,7 @@ export async function getLinkedSolanaWallets(userId) {
   return [...world.identities.values()].filter((i) => i.userId === userId).flatMap(linked);
 }
 export async function findWalletOwner(address) {
+  await world.ownerPause?.();
   if (world.privyDown) throw new Error("login provider unavailable");
   const owner = [...world.identities.values()].find((i) => linked(i).includes(address));
   return owner?.userId ?? null;

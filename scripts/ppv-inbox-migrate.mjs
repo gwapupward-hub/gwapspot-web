@@ -6,14 +6,15 @@
  *     --accept-unverified ID,.. encrypt these records though the chain does not confirm them
  *     --erase-unverified ID,..  erase these records
  *
- *   ... -- --cleanup            second look at accounts deleted in the last month
+ *   ... -- --cleanup --login-app Y
+ *                               second look at accounts deleted in the last month
  *   ... -- --absent --login-app Y
  *                               texts of parties without an account
  *   ... -- --ended --days N [--keep ID,..]
  *                               texts of agreements that ended more than N days ago
  *
- * Y must be the login provider's app id. Writing with --absent or --ended also
- * needs --expect: the number the report gives as affected or due.
+ * Y must be the login provider's app id. Writing with these three also needs
+ * --expect: the number that the same command reports as affected or due.
  *
  * Uses the app's own storage, RPC and login settings. Prints counts, and for
  * records that need a decision a hashed ID; never documents, addresses or
@@ -77,14 +78,35 @@ async function* storedKeys(storage) {
   } while (cursor !== "0");
 }
 
-const flag = (name) => process.argv.includes(name);
-const option = (name) => (flag(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
-const ids = (name) => new Set((option(name) ?? "").split(",").filter(Boolean));
+const TAKES_VALUE = {
+  "--apply": false,
+  "--absent": false,
+  "--cleanup": false,
+  "--ended": false,
+  "--host": true,
+  "--login-app": true,
+  "--expect": true,
+  "--days": true,
+  "--keep": true,
+  "--accept-unverified": true,
+  "--erase-unverified": true,
+};
+const given = new Map();
+const flag = (name) => given.has(name);
+const option = (name) => given.get(name);
 const shortId = (key) => key.slice(PREFIX.length, PREFIX.length + 16);
 const refuse = (message) => {
   console.error(message);
   process.exit(2);
 };
+// A word that is not understood may be half of a list of exceptions. Stop then.
+for (let rest = process.argv.slice(2); rest.length > 0; ) {
+  const name = rest.shift();
+  if (!Object.hasOwn(TAKES_VALUE, name)) refuse(`Refusing to run: "${name}" is not understood. Lists are written without spaces.`);
+  if (given.has(name)) refuse(`Refusing to run: ${name} is given twice.`);
+  if (TAKES_VALUE[name] && (!rest[0] || rest[0].startsWith("--"))) refuse(`Refusing to run: ${name} needs a value.`);
+  given.set(name, TAKES_VALUE[name] ? rest.shift() : true);
+}
 const apply = flag("--apply");
 const storage = getWorkspaceStorageCredentials();
 if (!storage) {
@@ -97,11 +119,26 @@ if (apply && option("--host") !== host) {
 
 const keys = flag("--cleanup") ? [] : [...new Set(await Array.fromAsync(storedKeys(storage)))];
 
-async function endAccessOfAbsentParties() {
+/** A mistyped ID must stop the run: the record it was meant for would be treated like the rest. */
+function ids(name) {
+  if (!flag(name)) return new Set();
+  const wanted = option(name).split(",");
+  const known = new Set(keys.map(shortId));
+  if (wanted.some((id) => !known.has(id))) {
+    refuse(`Refusing to run: ${name} needs IDs of stored records, exactly as printed.`);
+  }
+  return new Set(wanted);
+}
+
+function requireLoginApp() {
   const app = process.env.NEXT_PUBLIC_PRIVY_APP_ID?.trim();
   if (!app || option("--login-app") !== app) {
     refuse("Refusing to run: pass --login-app with the login provider's app id for this storage.");
   }
+}
+
+async function endAccessOfAbsentParties() {
+  requireLoginApp();
   const known = new Map();
   const totals = { kept: 0, affected: 0, released: 0, erased: 0, refused: 0, missing: 0, failed: 0 };
   const visit = async (key, hasAccount, write) => {
@@ -170,7 +207,20 @@ async function eraseEnded() {
 }
 
 async function cleanUp() {
-  const report = await cleanUpDeletedAccounts({ apply });
+  requireLoginApp();
+  const affected = new Set();
+  let report = await cleanUpDeletedAccounts({ apply: false, onAffected: (index) => affected.add(index) });
+  if (apply) {
+    if (report.failed > 0) {
+      console.log(JSON.stringify({ applied: false, ...report }));
+      refuse("Refusing to write: the report is not complete. Run it again.");
+    }
+    if (report.affected > 0 && option("--expect") !== String(report.affected)) {
+      console.log(JSON.stringify({ applied: false, ...report }));
+      refuse("Refusing to write: check that this is the right login app, then confirm the number affected with --expect.");
+    }
+    report = await cleanUpDeletedAccounts({ apply, only: affected });
+  }
   console.log(JSON.stringify({ applied: apply, ...report }));
   return report.failed ? 1 : 0;
 }
