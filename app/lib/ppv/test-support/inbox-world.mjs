@@ -10,4 +10,7 @@ export const world = (globalThis.__ppvInboxWorld ??= {
   /** agreement id -> finalized agreement */
   chain: new Map(),
   chainDown: false,
+  /** () => Promise; runs after a chain read, before its answer arrives */
+  chainPause: null,
+  privyDown: false,
 });

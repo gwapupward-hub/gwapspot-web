@@ -83,8 +83,9 @@ export async function GET(request: Request) {
   }
 
   try {
-    const { items, unreadable } = await listCommerceInbox(
+    const { items, unreadable, notShown } = await listCommerceInbox(
       identity.verifiedWallet,
+      identity.userId,
     );
     auditAuthEvent("ppv.commerce.inbox.read", identity.userId, "success");
     return json({
@@ -94,6 +95,7 @@ export async function GET(request: Request) {
         items,
       ),
       unreadable,
+      notShown,
     });
   } catch (error) {
     auditAuthEvent("ppv.commerce.inbox.read", identity.userId, "failed");
@@ -141,6 +143,7 @@ export async function POST(request: Request) {
     }
 
     const item = await syncCommerceInboxAgreement({
+      userId: identity.userId,
       authority: identity.verifiedWallet,
       partyA: payload.partyA,
       agreementIdHex: payload.agreementIdHex,

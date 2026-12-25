@@ -3,15 +3,22 @@
  *
  *   npm run ppv:inbox:migrate                       report only
  *   npm run ppv:inbox:migrate -- --apply --host X   write; X must be the storage host
+ *     --accept-unverified   also encrypt records the chain does not confirm
+ *     --erase-overdue       erase records past the retention period
+ *   npm run ppv:inbox:migrate -- --orphans          find texts whose parties have no account;
+ *                                                   with --apply --host X, erase them
  *
- * Uses the app's own storage settings. Prints counts, never documents,
- * addresses or storage URLs. Exit 1 if any record was refused or failed.
+ * Uses the app's own storage, RPC and login settings. Prints counts, never
+ * documents, addresses or storage URLs. Exit 1 if a record needs a look.
  */
 import { registerNextServerHooks } from "./lib/next-server-hooks.mjs";
 
 registerNextServerHooks();
 const { getWorkspaceStorageCredentials } = await import("../app/lib/auth-config.ts");
-const { migrateCommerceInboxRecord } = await import("../app/lib/ppv/commerce-inbox.server.ts");
+const { eraseOrphanedCommerceInboxRecord, migrateCommerceInboxRecord } = await import(
+  "../app/lib/ppv/commerce-inbox.server.ts"
+);
+const { findWalletOwner } = await import("../app/lib/privy-server.ts");
 
 const PREFIX = "gwap:sprint5:v1:ppv-commerce-inbox-envelope:";
 
@@ -59,7 +66,8 @@ async function* storedKeys(storage) {
   } while (cursor !== "0");
 }
 
-const apply = process.argv.includes("--apply");
+const flag = (name) => process.argv.includes(name);
+const apply = flag("--apply");
 const storage = getWorkspaceStorageCredentials();
 if (!storage) {
   console.error("Storage is not configured.");
@@ -71,10 +79,28 @@ if (apply && process.argv[process.argv.indexOf("--host") + 1] !== host) {
   process.exit(2);
 }
 
-const totals = { current: 0, encrypt: 0, rotate: 0, refused: 0, missing: 0, failed: 0 };
+const owners = new Map();
+const hasAccount = async (wallet) => {
+  if (!owners.has(wallet)) owners.set(wallet, (await findWalletOwner(wallet)) !== null);
+  return owners.get(wallet);
+};
+const orphans = flag("--orphans");
+const totals = orphans
+  ? { kept: 0, orphaned: 0, refused: 0, missing: 0, failed: 0 }
+  : { current: 0, reindex: 0, encrypt: 0, rotate: 0, unverified: 0, refused: 0, missing: 0, failed: 0, overdue: 0 };
 for (const key of new Set(await Array.fromAsync(storedKeys(storage)))) {
   try {
-    totals[await migrateCommerceInboxRecord(key, { apply })] += 1;
+    if (orphans) {
+      totals[await eraseOrphanedCommerceInboxRecord(key, hasAccount, { apply })] += 1;
+      continue;
+    }
+    const { outcome, overdue } = await migrateCommerceInboxRecord(key, {
+      apply,
+      acceptUnverified: flag("--accept-unverified"),
+      eraseOverdue: flag("--erase-overdue"),
+    });
+    totals[outcome] += 1;
+    if (overdue) totals.overdue += 1;
   } catch (error) {
     if (error?.code === "COMMERCE_INBOX_ENCRYPTION_UNAVAILABLE") {
       console.error("Encryption keys are missing or not valid.");
@@ -84,4 +110,4 @@ for (const key of new Set(await Array.fromAsync(storedKeys(storage)))) {
   }
 }
 console.log(JSON.stringify({ applied: apply, ...totals }));
-process.exit(totals.refused || totals.failed ? 1 : 0);
+process.exit(totals.refused || totals.unverified || totals.failed ? 1 : 0);

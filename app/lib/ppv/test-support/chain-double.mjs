@@ -10,8 +10,9 @@ export class PpvCommerceRequestError extends Error {
 
 /** Same party rule as readCommerceAgreement in commerce.server.ts. */
 export async function readCommerceAgreement({ authority, partyA, agreementIdHex }) {
-  if (world.chainDown) throw new Error("chain unavailable");
   const agreement = world.chain.get(agreementIdHex);
+  await world.chainPause?.();
+  if (world.chainDown) throw new Error("chain unavailable");
   if (!agreement || agreement.partyA !== partyA) {
     throw new PpvCommerceRequestError("AGREEMENT_NOT_FOUND", 404);
   }

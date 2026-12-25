@@ -67,7 +67,11 @@ export function readInboxKeyring(value: string | undefined): InboxKeyring {
       !KEY_ID.test(keyId) ||
       keys.has(keyId) ||
       key?.length !== KEY_BYTES ||
-      key.every((byte) => byte === key[0])
+      key.every((byte) => byte === key[0]) ||
+      // A typed passphrase, not random bytes.
+      key.every((byte) => byte >= 0x20 && byte <= 0x7e) ||
+      // The same key under a new name would make a rotation change nothing.
+      [...keys.values()].some((other) => other.equals(key))
     ) {
       throw new InboxCryptoError("KEYRING_INVALID");
     }

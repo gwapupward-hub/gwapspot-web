@@ -12,7 +12,9 @@ import { clearGnsRegistrationSync } from "../../lib/gns-registration-sync";
 import { purgeCommerceInboxForWallets } from "../../lib/ppv/commerce-inbox.server";
 import {
   clearWalletIdentityCache,
+  findWalletOwner,
   getAuthenticatedWalletIdentity,
+  getLinkedSolanaWallets,
   getPrivyServerClient,
 } from "../../lib/privy-server";
 import {
@@ -23,6 +25,22 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// A full PPV Commerce inbox takes several seconds to clear.
+export const maxDuration = 60;
+
+/**
+ * All wallets linked now, plus earlier ones nobody holds. A wallet that has
+ * moved to another account belongs to that account, and so do its agreements.
+ */
+async function walletsToClear(userId: string, known: readonly string[]) {
+  const linked = await getLinkedSolanaWallets(userId);
+  const earlier = known.filter((address) => !linked.includes(address));
+  const owners = await Promise.all(earlier.map(findWalletOwner));
+  return [
+    ...linked,
+    ...earlier.filter((_, position) => owners[position] === null),
+  ];
+}
 
 export async function GET(request: Request) {
   if (!isWalletAuthConfigured()) {
@@ -112,17 +130,16 @@ export async function DELETE(request: Request) {
     // Reconcile any legacy Privy-keyed Daily Ideas state into the canonical
     // GWAP account before deletion so no historical account data is orphaned.
     const gwapAccount = await resolveDailyIdeasGwapAccount(identity);
+    const inboxWallets = await walletsToClear(
+      identity.userId,
+      gwapAccount.wallets.map((wallet) => wallet.address),
+    );
     await deleteAccountInRecoverableOrder({
       purgeApplicationData: async () => {
         // Billing cleanup runs first because an active Stripe subscription must
         // block deletion before any other account data is changed.
         await deleteDeveloperBillingAccount(identity.userId);
-        // Needs the account's wallet list, so it runs before the account goes.
-        await purgeCommerceInboxForWallets([
-          identity.verifiedWallet,
-          ...(identity.embeddedWallet ? [identity.embeddedWallet] : []),
-          ...gwapAccount.wallets.map((wallet) => wallet.address),
-        ]);
+        await purgeCommerceInboxForWallets(identity.userId, inboxWallets);
         await Promise.all([
           deleteDeveloperApiAccount(identity.userId),
           clearAccountWorkspace(gwapAccount.id),

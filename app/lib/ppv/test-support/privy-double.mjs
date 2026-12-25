@@ -17,3 +17,19 @@ export const getPrivyServerClient = () => ({
   }),
 });
 export async function clearWalletIdentityCache() {}
+
+/** Like Privy, this knows wallets the cached identity does not list. */
+const linked = (identity) =>
+  world.deletedUsers.includes(identity.userId)
+    ? []
+    : [identity.verifiedWallet, identity.embeddedWallet, ...(identity.more ?? [])].filter(Boolean);
+
+export async function getLinkedSolanaWallets(userId) {
+  if (world.privyDown) throw new Error("login provider unavailable");
+  return [...world.identities.values()].filter((i) => i.userId === userId).flatMap(linked);
+}
+export async function findWalletOwner(address) {
+  if (world.privyDown) throw new Error("login provider unavailable");
+  const owner = [...world.identities.values()].find((i) => linked(i).includes(address));
+  return owner?.userId ?? null;
+}
