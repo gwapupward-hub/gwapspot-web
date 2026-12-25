@@ -74,6 +74,8 @@ type CommerceInboxItem = {
 type CommerceInboxPayload = {
   items: CommerceInboxItem[];
   pendingIncoming: number;
+  unreadable?: number;
+  notShown?: number;
 };
 
 type PreparedTransaction = {
@@ -436,9 +438,19 @@ export function PpvAgreementActions({
       setInboxItems(Array.isArray(payload.items) ? payload.items : []);
       setInboxState("ready");
       setInboxMessage(
-        payload.pendingIncoming > 0
-          ? `${payload.pendingIncoming} agreement${payload.pendingIncoming === 1 ? "" : "s"} waiting for your review.`
-          : "No incoming agreements are waiting for your signature.",
+        [
+          payload.pendingIncoming > 0
+            ? `${payload.pendingIncoming} agreement${payload.pendingIncoming === 1 ? "" : "s"} waiting for your review.`
+            : "No incoming agreements are waiting for your signature.",
+          payload.unreadable
+            ? `${payload.unreadable} stored agreement${payload.unreadable === 1 ? "" : "s"} could not be opened. The chain record is not affected.`
+            : "",
+          payload.notShown
+            ? `${payload.notShown} older agreement${payload.notShown === 1 ? " is" : "s are"} not listed.`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
       );
     } catch {
       setInboxState("error");

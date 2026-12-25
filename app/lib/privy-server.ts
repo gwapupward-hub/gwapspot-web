@@ -1,6 +1,6 @@
 import "server-only";
 
-import { PrivyClient, type User } from "@privy-io/node";
+import { NotFoundError, PrivyClient, type User } from "@privy-io/node";
 import { cookies } from "next/headers";
 import { getPrivateStorageKey, getWorkspaceRedis } from "./redis";
 import { walletProviderLabel } from "./wallet-provider-label";
@@ -171,6 +171,40 @@ export async function getAuthenticatedWalletIdentityResult(
 export async function getAuthenticatedWalletIdentity(request?: Request) {
   const result = await getAuthenticatedWalletIdentityResult(request);
   return result.status === "ready" ? result.identity : null;
+}
+
+/** Every Solana wallet linked right now, read past the identity cache. */
+export async function getLinkedSolanaWallets(userId: string) {
+  const user = await getPrivyServerClient().users()._get(userId);
+  return user.linked_accounts.flatMap((account) =>
+    account.type === "wallet" && account.chain_type === "solana"
+      ? [account.address]
+      : [],
+  );
+}
+
+/** Throws if Privy cannot say. */
+export async function hasLoginAccount(userId: string) {
+  try {
+    await getPrivyServerClient().users()._get(userId);
+    return true;
+  } catch (error) {
+    if (error instanceof NotFoundError) return false;
+    throw error;
+  }
+}
+
+/** The account a wallet is linked to now, or null. Throws if Privy cannot say. */
+export async function findWalletOwner(address: string) {
+  try {
+    const user = await getPrivyServerClient()
+      .users()
+      .getByWalletAddress({ address });
+    return user.id;
+  } catch (error) {
+    if (error instanceof NotFoundError) return null;
+    throw error;
+  }
 }
 
 export async function clearWalletIdentityCache(userId: string) {

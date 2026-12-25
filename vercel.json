@@ -1,6 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
+  "git": {
+    "deploymentEnabled": {
+      "privacy/ppv-inbox-qualified": false
+    }
+  },
   "crons": [
     {
       "path": "/api/gwapscore/snapshots/collect",

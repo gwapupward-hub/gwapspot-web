@@ -162,6 +162,8 @@ For a Commerce write-path incident, set `PPV_COMMERCE_ENABLED=false`. If the inc
 
 Do not enable mainnet or real-value flags as a recovery shortcut.
 
+If agreement texts may be exposed, set `PPV_COMMERCE_INBOX_ENABLED=false` first. Account deletion keeps working. Then follow `docs/PPV_COMMERCE_INBOX_ENCRYPTION.md`. Never delete a key before every record under it was re-encrypted.
+
 After changing a PPV gate:
 
 1. redeploy the affected environment;

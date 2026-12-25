@@ -11,3 +11,18 @@ export async function deleteAccountInRecoverableOrder(
   await steps.purgeApplicationData();
   await steps.deleteIdentity();
 }
+
+/**
+ * The answer to a deletion can get lost on the way. Success is what counts:
+ * the account is gone. Throws the original error while it exists or if unknown.
+ */
+export async function deleteOrConfirmGone(steps: {
+  remove: () => Promise<unknown>;
+  exists: () => Promise<boolean>;
+}) {
+  try {
+    await steps.remove();
+  } catch (error) {
+    if (await steps.exists().catch(() => true)) throw error;
+  }
+}

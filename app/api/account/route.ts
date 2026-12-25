@@ -1,18 +1,30 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { deleteDeveloperApiAccount } from "../../app/lib/developer-api";
 import { deleteDeveloperBillingAccount } from "../../app/lib/developer-billing";
 import { clearAccountWorkspace } from "../../app/lib/os-server";
 import { resolveGnsIdentity } from "../../app/lib/gns";
-import { deleteAccountInRecoverableOrder } from "../../lib/account-deletion-core";
+import {
+  deleteAccountInRecoverableOrder,
+  deleteOrConfirmGone,
+} from "../../lib/account-deletion-core";
 import { isWalletAuthConfigured } from "../../lib/auth-config";
 import { deleteDailyIdeasDataForGwapAccount } from "../../lib/daily-ideas-account-cleanup";
 import { resolveDailyIdeasGwapAccount } from "../../lib/daily-ideas-gwap-account";
 import { deleteGwapAccount } from "../../lib/gwap-account";
 import { clearGnsRegistrationSync } from "../../lib/gns-registration-sync";
+import { getPrivateStorageKey, getWorkspaceRedis } from "../../lib/redis";
+import {
+  keepCommerceInboxForWallets,
+  purgeCommerceInboxForWallets,
+} from "../../lib/ppv/commerce-inbox.server";
 import {
   clearWalletIdentityCache,
+  findWalletOwner,
   getAuthenticatedWalletIdentity,
+  getLinkedSolanaWallets,
   getPrivyServerClient,
+  hasLoginAccount,
 } from "../../lib/privy-server";
 import {
   auditAuthEvent,
@@ -22,6 +34,25 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// A full PPV Commerce inbox takes several seconds to clear.
+export const maxDuration = 60;
+
+// Longer than one deletion can run.
+const DELETION_LOCK_SECONDS = 120;
+
+/**
+ * All wallets linked now, plus earlier ones nobody holds. A wallet that has
+ * moved to another account belongs to that account, and so do its agreements.
+ */
+async function walletsToClear(userId: string, known: readonly string[]) {
+  const linked = await getLinkedSolanaWallets(userId);
+  const earlier = known.filter((address) => !linked.includes(address));
+  const owners = await Promise.all(earlier.map(findWalletOwner));
+  return [
+    ...linked,
+    ...earlier.filter((_, position) => owners[position] === null),
+  ];
+}
 
 export async function GET(request: Request) {
   if (!isWalletAuthConfigured()) {
@@ -101,6 +132,12 @@ export async function DELETE(request: Request) {
     );
   }
 
+  const redis = getWorkspaceRedis();
+  const lockKey = getPrivateStorageKey("account-delete-lock", identity.userId);
+  const lockToken = randomUUID();
+  let locked = false;
+  let identityDeletionStarted = false;
+  let inboxWallets: readonly string[] = [];
   try {
     const body = (await request.json()) as { confirmation?: unknown };
     if (body.confirmation !== "DELETE") {
@@ -108,14 +145,28 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "Confirmation is required" }, { status: 400 });
     }
 
+    // Two deletions at once could undo each other's work.
+    if (!(await redis.setIfAbsent(lockKey, lockToken, DELETION_LOCK_SECONDS))) {
+      return NextResponse.json(
+        { error: "This account is already being deleted." },
+        { status: 409 },
+      );
+    }
+    locked = true;
+
     // Reconcile any legacy Privy-keyed Daily Ideas state into the canonical
     // GWAP account before deletion so no historical account data is orphaned.
     const gwapAccount = await resolveDailyIdeasGwapAccount(identity);
+    inboxWallets = await walletsToClear(
+      identity.userId,
+      gwapAccount.wallets.map((wallet) => wallet.address),
+    );
     await deleteAccountInRecoverableOrder({
       purgeApplicationData: async () => {
         // Billing cleanup runs first because an active Stripe subscription must
         // block deletion before any other account data is changed.
         await deleteDeveloperBillingAccount(identity.userId);
+        await purgeCommerceInboxForWallets(identity.userId, inboxWallets);
         await Promise.all([
           deleteDeveloperApiAccount(identity.userId),
           clearAccountWorkspace(gwapAccount.id),
@@ -125,13 +176,27 @@ export async function DELETE(request: Request) {
         ]);
         await deleteGwapAccount(gwapAccount.id);
       },
-      deleteIdentity: async () => {
-        await getPrivyServerClient().users().delete(identity.userId);
+      deleteIdentity: () => {
+        identityDeletionStarted = true;
+        return deleteOrConfirmGone({
+          remove: () => getPrivyServerClient().users().delete(identity.userId),
+          exists: () => hasLoginAccount(identity.userId),
+        });
       },
     });
     auditAuthEvent("account.delete", identity.userId, "success");
     return new NextResponse(null, { status: 204 });
   } catch (error) {
+    if (locked) {
+      // Once asked, the login provider may still complete the deletion. The
+      // inbox then stays closed for ten minutes and opens again by itself.
+      if (!identityDeletionStarted) {
+        await keepCommerceInboxForWallets(identity.userId, inboxWallets).catch(
+          () => {},
+        );
+      }
+      await redis.deleteIfValue(lockKey, lockToken).catch(() => false);
+    }
     auditAuthEvent("account.delete", identity.userId, "failed");
     if (
       error instanceof Error &&
