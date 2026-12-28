@@ -39,9 +39,9 @@ jobs:
       CHECKPOINT_TEST_DATABASE_URL: postgres://gwap_test:gwap_test_password@127.0.0.1:5432/gwap_checkpoint_test
     steps:
       - name: Checkout isolated test branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Configure Node 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
       - name: Source syntax checks

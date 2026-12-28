@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout isolated browser test branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Enable Safari WebDriver automation
         run: |
           /usr/bin/safaridriver --version
